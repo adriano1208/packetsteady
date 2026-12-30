@@ -34,7 +34,13 @@ async fn main() {
 
     let db_path = std::env::var("PACKETSTEADY_DB")
         .map(PathBuf::from)
-        .unwrap_or_else(|_| PathBuf::from("data/packetsteady.db"));
+        .unwrap_or_else(|_| {
+            if PathBuf::from("../frontend").exists() {
+                PathBuf::from("../data/packetsteady.db")
+            } else {
+                PathBuf::from("data/packetsteady.db")
+            }
+        });
 
     let store = Arc::new(
         SqliteTestStore::open(&db_path)
@@ -66,7 +72,14 @@ async fn main() {
     // Serve built Svelte 5 SPA assets in production if present
     let static_dir = std::env::var("PACKETSTEADY_STATIC_DIR")
         .map(PathBuf::from)
-        .unwrap_or_else(|_| PathBuf::from("frontend/dist"));
+        .unwrap_or_else(|_| {
+            let parent_dist = PathBuf::from("../frontend/dist");
+            if parent_dist.join("index.html").exists() {
+                parent_dist
+            } else {
+                PathBuf::from("frontend/dist")
+            }
+        });
 
     if static_dir.join("index.html").exists() {
         info!(dir = %static_dir.display(), "Serving Svelte 5 production bundle");

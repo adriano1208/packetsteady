@@ -1,16 +1,14 @@
 # PacketSteady
 
-Deep network stability, jitter, and latency auditing — built with an isolated **100% Rust** core engine (`packetsteady-core`), a thin **Axum** REST + SSE server (`packetsteady-api`), embedded **SQLite** persistence, and a **Svelte 5 + Tailwind v4 + Apache ECharts** real-time dashboard.
+Deep network stability, 3-hop mesh backhaul isolation, Wi-Fi roaming telemetry, and latency auditing — with an isolated backend contract (`OpenAPI 3.1 + Scalar`) powering a **Svelte 5 + Tailwind v4 + Apache ECharts** live dashboard.
 
-## Architecture
+## Repository Layout
 
-- `crates/packetsteady-core` — Pure, UI- and HTTP-agnostic Rust engine:
-  - Hybrid ICMP prober (`surge-ping` native unprivileged ICMP sockets with automatic `/usr/bin/ping` fallback + default gateway detection)
-  - Online `StatisticsEngine` (Welford mean/std-dev, RFC 3550 jitter, P50/P95/P99 percentiles, packet loss & drop streaks)
-  - Bundled SQLite store (`rusqlite` WAL mode) with anomaly-preserving downsampling
-  - `TestSessionManager` ready to drop into a future **Tauri v2** desktop app with zero rewrite
-- `crates/packetsteady-api` — Thin Axum HTTP + SSE host + static Svelte bundle server
-- `frontend/` — Vite + Svelte 5 (Runes) + Tailwind CSS v4 + tree-shaken Apache ECharts
+- `backend-rust/` — Rust Cargo workspace:
+  - `crates/packetsteady-core` — Pure UI- and HTTP-agnostic engine (ICMP/TCP/DNS probing, 3-hop concurrent Mesh Node + Router + Internet isolation, Linux Wi-Fi radio/roaming tracker, Welford/RFC-3550 stats & 60-ping blended stability rating, anomaly/periodicity detector, bufferbloat load engine, WAL-mode SQLite store)
+  - `crates/packetsteady-api` — Thin Axum REST + SSE host, OpenAPI 3.1 + Scalar docs (`/docs`), and static frontend server
+- `frontend/` — Vite + Svelte 5 (Runes) + Tailwind CSS v4 + Apache ECharts dashboard (`System / Light / Dark` theme)
+- `data/` — Shared local SQLite database (`packetsteady.db`)
 
 ## Quick Start
 
@@ -21,19 +19,20 @@ Deep network stability, jitter, and latency auditing — built with an isolated 
 cd /home/adriano/Code/packetsteady/frontend
 corepack pnpm build
 
-# 2. Run the Rust server (serves both API and UI on http://127.0.0.1:3001)
-cd /home/adriano/Code/packetsteady
+# 2. Run the Rust server (serves API, Scalar docs, and UI on http://127.0.0.1:3001)
+cd /home/adriano/Code/packetsteady/backend-rust
 cargo run --release -p packetsteady-api
 ```
 
-Open **http://127.0.0.1:3001** in your browser.
-Interactive Scalar API docs are available at **http://127.0.0.1:3001/docs** (OpenAPI 3.1 JSON at `/api-docs/openapi.json`).
+- Dashboard: **http://127.0.0.1:3001**
+- Interactive Scalar API Docs: **http://127.0.0.1:3001/docs**
+- OpenAPI 3.1 JSON Spec: **http://127.0.0.1:3001/api-docs/openapi.json**
 
 ### Development Mode (Hot Module Reloading)
 
 Terminal 1 (Rust backend on `:3001`):
 ```bash
-cd /home/adriano/Code/packetsteady
+cd /home/adriano/Code/packetsteady/backend-rust
 cargo run -p packetsteady-api
 ```
 
@@ -46,15 +45,15 @@ corepack pnpm dev
 ## Configuration (Environment Variables)
 
 - `PACKETSTEADY_PORT` — Server port (default: `3001`)
-- `PACKETSTEADY_DB` — SQLite database file path (default: `data/packetsteady.db`)
-- `PACKETSTEADY_STATIC_DIR` — Path to built Svelte bundle (default: `frontend/dist`)
+- `PACKETSTEADY_DB` — SQLite database file path (auto-resolves to `../data/packetsteady.db` when run inside `backend-rust/`)
+- `PACKETSTEADY_STATIC_DIR` — Path to built Svelte bundle (auto-resolves to `../frontend/dist` when run inside `backend-rust/`)
 
 ## Running Tests
 
 ```bash
-# Backend unit & integration tests
-cargo test --workspace
+# Rust backend tests
+cd /home/adriano/Code/packetsteady/backend-rust && cargo test --workspace
 
 # Frontend Svelte 5 / TypeScript diagnostics
-cd frontend && corepack pnpm check
+cd /home/adriano/Code/packetsteady/frontend && corepack pnpm check
 ```
