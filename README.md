@@ -27,6 +27,7 @@ cargo run --release -p packetsteady-api
 ```
 
 Open **http://127.0.0.1:3001** in your browser.
+Interactive Scalar API docs are available at **http://127.0.0.1:3001/docs** (OpenAPI 3.1 JSON at `/api-docs/openapi.json`).
 
 ### Development Mode (Hot Module Reloading)
 

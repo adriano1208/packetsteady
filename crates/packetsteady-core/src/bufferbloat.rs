@@ -12,6 +12,7 @@ use crate::models::SampleStatus;
 use crate::probe::ProbeExecutor;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(rename_all = "lowercase")]
 pub enum BufferbloatPhase {
     Idle,
@@ -20,6 +21,7 @@ pub enum BufferbloatPhase {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct BufferbloatPoint {
     pub seq: u64,
@@ -30,6 +32,7 @@ pub struct BufferbloatPoint {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct BufferbloatResult {
     pub target_host: String,
@@ -44,6 +47,7 @@ pub struct BufferbloatResult {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum BufferbloatEvent {
     Point {

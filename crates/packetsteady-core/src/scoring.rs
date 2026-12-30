@@ -4,6 +4,7 @@ use crate::models::StabilitySummary;
 
 /// Trend direction comparing recent rolling window stability against overall run score.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(rename_all = "lowercase")]
 pub enum RatingTrend {
     Improving,
@@ -13,6 +14,7 @@ pub enum RatingTrend {
 
 /// Real-world workload suitability status.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(rename_all = "lowercase")]
 pub enum WorkloadStatus {
     Excellent,
@@ -23,6 +25,7 @@ pub enum WorkloadStatus {
 
 /// One weighted factor contributing to the overall stability rating.
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct RatingFactor {
     pub key: String,
@@ -39,6 +42,7 @@ pub struct RatingFactor {
 
 /// Practical workload readiness breakdown derived from live telemetry.
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct WorkloadReadiness {
     pub video_calls: WorkloadStatus,
@@ -48,6 +52,7 @@ pub struct WorkloadReadiness {
 
 /// Composite weighted stability rating that fluctuates dynamically during a test run.
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct StabilityRating {
     /// Headline composite score (0.0 to 100.0), blending 75% full-run + 25% recent rolling window.

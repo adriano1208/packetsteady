@@ -3,6 +3,7 @@ use tokio::process::Command;
 
 /// Snapshot of the host's active Wi-Fi radio connection (used for mesh node / roaming tracking).
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct WifiSnapshot {
     pub interface: String,
@@ -21,6 +22,7 @@ pub struct WifiSnapshot {
 
 /// User-assigned friendly name for a mesh access point BSSID (e.g. "Office Node 5GHz").
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct BssidAlias {
     pub bssid: String,

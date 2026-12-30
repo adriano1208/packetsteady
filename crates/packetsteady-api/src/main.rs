@@ -81,6 +81,7 @@ async fn main() {
         .expect("Failed to bind TCP listener");
 
     info!("PacketSteady API listening on http://{addr}");
+    info!("Interactive Scalar API docs available at http://{addr}/docs");
     axum::serve(listener, app)
         .await
         .expect("Axum server exited unexpectedly");

@@ -5,6 +5,7 @@ use crate::scoring::StabilityRating;
 
 /// How the backend executes ICMP probes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(rename_all = "kebab-case")]
 pub enum ProbeMode {
     NativeIcmp,
@@ -13,6 +14,7 @@ pub enum ProbeMode {
 
 /// Network probe protocol to measure latency with.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(rename_all = "lowercase")]
 pub enum ProbeProtocol {
     #[default]
@@ -41,6 +43,7 @@ impl ProbeProtocol {
 
 /// Configuration for a single network stability test run.
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct TestConfig {
     /// Target hostname or IP address (e.g. "1.1.1.1", "192.168.50.1", "cloudflare.com").
@@ -147,6 +150,7 @@ impl TestConfig {
 
 /// Outcome of a single ICMP probe.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(rename_all = "lowercase")]
 pub enum SampleStatus {
     Ok,
@@ -177,6 +181,7 @@ impl SampleStatus {
 
 /// Lifecycle state of a stability test run.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(rename_all = "lowercase")]
 pub enum TestStatus {
     Running,
@@ -207,6 +212,7 @@ impl TestStatus {
 
 /// Quick qualitative stability indicator derived from loss, jitter, and std deviation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(rename_all = "kebab-case")]
 pub enum StabilityGrade {
     Pending,
@@ -218,6 +224,7 @@ pub enum StabilityGrade {
 
 /// One measured probe result (optionally enriched with simultaneous gateway RTT & Wi-Fi radio telemetry).
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct PingSample {
     pub seq: u64,
@@ -254,6 +261,7 @@ pub struct PingSample {
 
 /// Rolling / aggregate stability statistics for a test run.
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct StabilitySummary {
     pub sent: u64,
@@ -305,6 +313,7 @@ impl Default for StabilitySummary {
 
 /// Metadata + summary snapshot of a stability test run.
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct TestRun {
     pub id: String,
@@ -324,6 +333,7 @@ pub struct TestRun {
 
 /// Side-by-side comparison payload for Before vs. After A/B run tuning.
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct RunComparisonDeltas {
     pub rating_delta: f64,
@@ -336,6 +346,7 @@ pub struct RunComparisonDeltas {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct CompareRunsResponse {
     pub run_a: TestRun,
@@ -347,6 +358,7 @@ pub struct CompareRunsResponse {
 
 /// Real-time telemetry events broadcast to subscribers (SSE in web mode, Tauri events in desktop mode).
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum TestEvent {
     Sample {

@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use crate::models::{PingSample, SampleStatus};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(rename_all = "kebab-case")]
 pub enum AnomalyKind {
     LatencySpike,
@@ -20,6 +21,7 @@ pub enum AnomalyKind {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(rename_all = "lowercase")]
 pub enum AnomalySeverity {
     Info,
@@ -28,6 +30,7 @@ pub enum AnomalySeverity {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct AnomalyEvent {
     pub seq: u64,
@@ -48,6 +51,7 @@ pub struct AnomalyEvent {
 
 /// Detection of rhythmic/periodic latency spikes (common signature of background Wi-Fi scans or mesh beacons).
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct PeriodicityReport {
     pub detected: bool,
@@ -59,6 +63,7 @@ pub struct PeriodicityReport {
 
 /// Aggregate hop breakdown for local router + optional satellite mesh node.
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct GatewayAnalysis {
     pub sent: u64,
@@ -78,6 +83,7 @@ pub struct GatewayAnalysis {
 
 /// 1-glance fault attribution summary showing where latency spikes originate across hops.
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct FaultAttribution {
     pub three_hop_active: bool,
@@ -98,6 +104,7 @@ pub struct FaultAttribution {
 
 /// Full diagnostic analysis of a test run's samples, Wi-Fi roams, anomalies, periodicity, and fault attribution.
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct RunAnalysis {
     pub anomalies: Vec<AnomalyEvent>,
