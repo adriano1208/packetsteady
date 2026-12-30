@@ -1,0 +1,83 @@
+@import "tailwindcss";
+
+/* Class-based dark mode controlled by `theme.svelte.ts` (System / Light / Dark) */
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+:root {
+  color-scheme: light;
+  --ps-page: #f1f5f9;
+  --ps-header: rgba(255, 255, 255, 0.92);
+  --ps-card: #ffffff;
+  --ps-inset: #f8fafc;
+  --ps-elevated: #f1f5f9;
+  --ps-border: #e2e8f0;
+  --ps-border-strong: #cbd5e1;
+  --ps-text: #0f172a;
+  --ps-scroll-track: #f1f5f9;
+  --ps-scroll-thumb: #cbd5e1;
+  --ps-scroll-thumb-hover: #94a3b8;
+}
+
+.dark {
+  color-scheme: dark;
+  --ps-page: #070d19;
+  --ps-header: rgba(10, 17, 32, 0.9);
+  --ps-card: #0e1729;
+  --ps-inset: #070d19;
+  --ps-elevated: #0f172a;
+  --ps-border: rgba(30, 41, 59, 0.9);
+  --ps-border-strong: rgba(51, 65, 85, 0.85);
+  --ps-text: #e2e8f0;
+  --ps-scroll-track: #0b1221;
+  --ps-scroll-thumb: #1e2d4a;
+  --ps-scroll-thumb-hover: #2f456e;
+}
+
+@layer base {
+  html,
+  body {
+    background-color: var(--ps-page);
+    color: var(--ps-text);
+    font-family: var(--font-sans);
+    transition: background-color 150ms ease, color 150ms ease;
+  }
+}
+
+.ps-card {
+  background-color: var(--ps-card);
+  border-color: var(--ps-border);
+}
+
+.ps-inset {
+  background-color: var(--ps-inset);
+  border-color: var(--ps-border);
+}
+
+.ps-header {
+  background-color: var(--ps-header);
+  border-color: var(--ps-border);
+}
+
+/* Theme-aware sleek scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--ps-scroll-track);
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--ps-scroll-thumb);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--ps-scroll-thumb-hover);
+}
