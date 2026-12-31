@@ -109,6 +109,7 @@ pub fn run() {
             commands::stream_bufferbloat,
             commands::unsubscribe_stream,
             commands::export_run,
+            commands::show_main_window,
         ])
         .run(tauri::generate_context!())
         .expect("error while running PacketSteady desktop application");

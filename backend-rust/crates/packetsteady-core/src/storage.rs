@@ -64,6 +64,9 @@ impl SqliteTestStore {
             PRAGMA synchronous = NORMAL;
             PRAGMA foreign_keys = ON;
             PRAGMA busy_timeout = 5000;
+            PRAGMA cache_size = -4000;
+            PRAGMA temp_store = MEMORY;
+            PRAGMA wal_autocheckpoint = 1000;
 
             CREATE TABLE IF NOT EXISTS test_runs (
                 id                  TEXT PRIMARY KEY,

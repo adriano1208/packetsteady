@@ -1,43 +1,39 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import * as echarts from 'echarts/core';
-  import { LineChart, ScatterChart } from 'echarts/charts';
-  import {
-    DataZoomComponent,
-    GridComponent,
-    MarkLineComponent,
-    TooltipComponent,
-  } from 'echarts/components';
-  import { CanvasRenderer } from 'echarts/renderers';
   import { Layers, AlertTriangle, Router, Signal, RadioTower, Split } from 'lucide-svelte';
 
   import { session } from '../state/session.svelte';
   import { theme } from '../state/theme.svelte';
   import type { PingSample } from '../types';
+  import { loadECharts, type EChartsInstance, type EChartsModule } from '../utils/echarts';
   import { formatClock } from '../utils/format';
 
-  echarts.use([
-    LineChart,
-    ScatterChart,
-    GridComponent,
-    TooltipComponent,
-    DataZoomComponent,
-    MarkLineComponent,
-    CanvasRenderer,
-  ]);
-
   let containerEl = $state<HTMLDivElement | null>(null);
-  let chart: echarts.ECharts | null = null;
+  let chart = $state.raw<EChartsInstance | null>(null);
+  let echartsMod = $state.raw<EChartsModule | null>(null);
+  let visibleTick = $state(0);
+  let lastLayoutKey = '';
+  let lastDrawAt = 0;
+  let pendingTimer: ReturnType<typeof setTimeout> | null = null;
+  const clockCache = new Map<number, string>();
 
-  const hasGatewayData = $derived(
-    session.samples.some((s) => s.gatewayRttMs !== null && s.gatewayRttMs !== undefined),
-  );
-  const hasMeshNodeData = $derived(
-    session.samples.some((s) => s.meshNodeRttMs !== null && s.meshNodeRttMs !== undefined),
-  );
-  const hasWifiSignalData = $derived(
-    session.samples.some((s) => s.wifiSignalDbm !== null && s.wifiSignalDbm !== undefined),
-  );
+  function round2(n: number): number {
+    return Math.round(n * 100) / 100;
+  }
+
+  function cachedClock(ts: number): string {
+    let label = clockCache.get(ts);
+    if (label === undefined) {
+      if (clockCache.size > 6000) clockCache.clear();
+      label = formatClock(ts);
+      clockCache.set(ts, label);
+    }
+    return label;
+  }
+
+  const hasGatewayData = $derived(session.hasGatewaySamples);
+  const hasMeshNodeData = $derived(session.hasMeshNodeSamples);
+  const hasWifiSignalData = $derived(session.hasWifiSignalSamples);
   const gwSummary = $derived(session.analysis?.gateway ?? null);
   const attribution = $derived(session.analysis?.attribution ?? null);
 
@@ -77,31 +73,40 @@
     const dropIndices: { idx: number; sample: PingSample }[] = [];
     const roamMarkLines: { xAxis: number; label: { formatter: string } }[] = [];
 
-    const window: number[] = [];
+    const winBuf = new Float64Array(windowSize);
+    let winCount = 0;
+    let winHead = 0;
+    let winSum = 0;
     let maxRtt = 10;
     let prevBssid: string | null = null;
 
     for (let i = 0; i < samples.length; i++) {
       const s = samples[i];
-      times.push(formatClock(s.timestampMs));
+      times.push(cachedClock(s.timestampMs));
 
       if (s.status === 'ok' && s.rttMs !== null) {
-        const val = Number(s.rttMs.toFixed(2));
+        const val = round2(s.rttMs);
         rttPoints.push(val);
         if (val > maxRtt) maxRtt = val;
-        window.push(val);
-        if (window.length > windowSize) window.shift();
+        if (winCount === windowSize) {
+          winSum -= winBuf[winHead];
+        } else {
+          winCount++;
+        }
+        winBuf[winHead] = val;
+        winHead = (winHead + 1) % windowSize;
+        winSum += val;
       } else {
         rttPoints.push(null);
         dropIndices.push({ idx: i, sample: s });
       }
 
       if (s.gatewayStatus === 'ok' && s.gatewayRttMs !== null && s.gatewayRttMs !== undefined) {
-        const gwVal = Number(s.gatewayRttMs.toFixed(2));
+        const gwVal = round2(s.gatewayRttMs);
         gwPoints.push(gwVal);
         if (gwVal > maxRtt) maxRtt = gwVal;
         if (s.status === 'ok' && s.rttMs !== null) {
-          wanPoints.push(Number(Math.max(0, s.rttMs - s.gatewayRttMs).toFixed(2)));
+          wanPoints.push(round2(Math.max(0, s.rttMs - s.gatewayRttMs)));
         } else {
           wanPoints.push(null);
         }
@@ -111,7 +116,7 @@
       }
 
       if (s.meshNodeStatus === 'ok' && s.meshNodeRttMs !== null && s.meshNodeRttMs !== undefined) {
-        const nodeVal = Number(s.meshNodeRttMs.toFixed(2));
+        const nodeVal = round2(s.meshNodeRttMs);
         nodePoints.push(nodeVal);
         if (nodeVal > maxRtt) maxRtt = nodeVal;
       } else {
@@ -133,19 +138,23 @@
         prevBssid = s.wifiBssid;
       }
 
-      if (window.length >= 2) {
-        const mean = window.reduce((a, b) => a + b, 0) / window.length;
-        const variance =
-          window.reduce((acc, v) => acc + (v - mean) * (v - mean), 0) / (window.length - 1);
-        const sd = Math.sqrt(Math.max(0, variance));
+      if (winCount >= 2) {
+        const mean = winSum / winCount;
+        let sqSum = 0;
+        for (let j = 0; j < winCount; j++) {
+          const d = winBuf[j] - mean;
+          sqSum += d * d;
+        }
+        const sd = Math.sqrt(Math.max(0, sqSum / (winCount - 1)));
         const lower = Math.max(0, mean - sd);
         const upper = mean + sd;
-        meanPoints.push(Number(mean.toFixed(2)));
-        bandBase.push(Number(lower.toFixed(2)));
-        bandSpread.push(Number((upper - lower).toFixed(2)));
-      } else if (window.length === 1) {
-        meanPoints.push(Number(window[0].toFixed(2)));
-        bandBase.push(Number(window[0].toFixed(2)));
+        meanPoints.push(round2(mean));
+        bandBase.push(round2(lower));
+        bandSpread.push(round2(upper - lower));
+      } else if (winCount === 1) {
+        const only = round2(winSum);
+        meanPoints.push(only);
+        bandBase.push(only);
         bandSpread.push(0);
       } else {
         meanPoints.push(null);
@@ -154,7 +163,7 @@
       }
     }
 
-    const dropMarkerY = Number((maxRtt * 1.08).toFixed(2));
+    const dropMarkerY = round2(maxRtt * 1.08);
     const dropPoints = dropIndices.map(({ idx }) => [idx, dropMarkerY]);
     const dropMarkLines = dropIndices.slice(-120).map(({ idx }) => ({ xAxis: idx }));
 
@@ -175,35 +184,55 @@
   }
 
   onMount(() => {
-    if (!containerEl) return;
-    chart = echarts.init(containerEl, undefined, { renderer: 'canvas' });
+    let cancelled = false;
+    let observer: ResizeObserver | null = null;
 
-    const observer = new ResizeObserver(() => {
-      chart?.resize();
+    const onVisibility = () => {
+      if (!document.hidden) {
+        visibleTick++;
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+
+    void loadECharts().then((ec) => {
+      if (cancelled || !containerEl) return;
+      echartsMod = ec;
+      const instance = ec.init(containerEl, undefined, { renderer: 'canvas' });
+      chart = instance;
+      observer = new ResizeObserver(() => {
+        instance.resize();
+      });
+      observer.observe(containerEl);
     });
-    observer.observe(containerEl);
 
     return () => {
-      observer.disconnect();
+      cancelled = true;
+      document.removeEventListener('visibilitychange', onVisibility);
+      if (pendingTimer !== null) {
+        clearTimeout(pendingTimer);
+        pendingTimer = null;
+      }
+      observer?.disconnect();
       chart?.dispose();
       chart = null;
     };
   });
 
-  $effect(() => {
-    const samples = session.samples;
-    const aliases = session.aliasMap;
-    const dark = theme.isDark;
-    const showBand = session.showStabilityBand;
-    const showDrops = session.showDropMarkers;
-    const showGw = session.showGatewaySeries && hasGatewayData;
-    const showNode = session.showMeshNodeSeries && hasMeshNodeData;
-    const showWan = session.showPureWanSeries && hasGatewayData;
-    const showSig = session.showWifiSignal && hasWifiSignalData;
-    const showRoams = session.showRoamMarkers;
-
-    if (!chart) return;
-
+  function renderChart(
+    ec: EChartsModule,
+    instance: EChartsInstance,
+    samples: PingSample[],
+    aliases: Record<string, string>,
+    dark: boolean,
+    showBand: boolean,
+    showDrops: boolean,
+    showGw: boolean,
+    showNode: boolean,
+    showWan: boolean,
+    showSig: boolean,
+    showRoams: boolean,
+    needsNotMerge: boolean,
+  ) {
     const {
       times,
       rttPoints,
@@ -302,7 +331,7 @@
             padding: [3, 6],
             borderRadius: 4,
             fontSize: 10,
-            fontFamily: 'JetBrains Mono, monospace',
+            fontFamily: 'JetBrains Mono Variable, JetBrains Mono, monospace',
           },
         });
       }
@@ -323,7 +352,7 @@
       areaStyle: showBand
         ? undefined
         : {
-            color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+            color: new ec.graphic.LinearGradient(0, 0, 0, 1, [
               {
                 offset: 0,
                 color: dark ? 'rgba(34, 211, 238, 0.24)' : 'rgba(8, 145, 178, 0.18)',
@@ -427,7 +456,7 @@
         splitNumber: 5,
         axisLabel: {
           color: axisLabelColor,
-          fontFamily: 'JetBrains Mono, monospace',
+          fontFamily: 'JetBrains Mono Variable, JetBrains Mono, monospace',
           fontSize: 11,
           formatter: '{value} ms',
         },
@@ -445,14 +474,14 @@
         splitLine: { show: false },
         axisLabel: {
           color: dark ? '#a78bfa' : '#7c3aed',
-          fontFamily: 'JetBrains Mono, monospace',
+          fontFamily: 'JetBrains Mono Variable, JetBrains Mono, monospace',
           fontSize: 10,
           formatter: '{value} dBm',
         },
       });
     }
 
-    chart.setOption(
+    instance.setOption(
       {
         animation: false,
         backgroundColor: 'transparent',
@@ -469,7 +498,7 @@
           borderWidth: 1,
           textStyle: {
             color: tooltipText,
-            fontFamily: 'JetBrains Mono, monospace',
+            fontFamily: 'JetBrains Mono Variable, JetBrains Mono, monospace',
             fontSize: 11.5,
           },
           axisPointer: {
@@ -554,7 +583,7 @@
           axisLine: { lineStyle: { color: axisLineColor } },
           axisLabel: {
             color: axisLabelColor,
-            fontFamily: 'JetBrains Mono, monospace',
+            fontFamily: 'JetBrains Mono Variable, JetBrains Mono, monospace',
             fontSize: 11,
           },
         },
@@ -578,8 +607,65 @@
         ],
         series,
       },
-      { notMerge: true },
+      { notMerge: needsNotMerge, lazyUpdate: true },
     );
+  }
+
+  $effect(() => {
+    void session.samplesVersion;
+    void visibleTick;
+    const samples = session.samples;
+    const aliases = session.aliasMap;
+    const dark = theme.isDark;
+    const showBand = session.showStabilityBand;
+    const showDrops = session.showDropMarkers;
+    const showGw = session.showGatewaySeries && hasGatewayData;
+    const showNode = session.showMeshNodeSeries && hasMeshNodeData;
+    const showWan = session.showPureWanSeries && hasGatewayData;
+    const showSig = session.showWifiSignal && hasWifiSignalData;
+    const showRoams = session.showRoamMarkers;
+    const isRunning = session.isRunning;
+    const runId = session.selectedRun?.id ?? '';
+
+    const instance = chart;
+    const ec = echartsMod;
+    if (!instance || !ec || document.hidden) return;
+
+    const layoutKey = `${runId}|${dark}|${showBand}|${showDrops}|${showGw}|${showNode}|${showWan}|${showSig}|${showRoams}`;
+    const needsNotMerge = layoutKey !== lastLayoutKey;
+
+    const execute = () => {
+      pendingTimer = null;
+      lastDrawAt = performance.now();
+      lastLayoutKey = layoutKey;
+      renderChart(
+        ec,
+        instance,
+        samples,
+        aliases,
+        dark,
+        showBand,
+        showDrops,
+        showGw,
+        showNode,
+        showWan,
+        showSig,
+        showRoams,
+        needsNotMerge,
+      );
+    };
+
+    if (pendingTimer !== null) {
+      clearTimeout(pendingTimer);
+      pendingTimer = null;
+    }
+
+    const elapsed = performance.now() - lastDrawAt;
+    if (!isRunning || needsNotMerge || elapsed >= 650) {
+      execute();
+    } else {
+      pendingTimer = setTimeout(execute, 650 - elapsed);
+    }
   });
 </script>
 
@@ -592,7 +678,7 @@
           <span
             class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-cyan-500/15 border border-cyan-500/30 text-[10px] font-mono text-cyan-700 dark:text-cyan-300"
           >
-            <span class="w-1.5 h-1.5 rounded-full bg-cyan-500 dark:bg-cyan-400 animate-pulse"></span>
+            <span class="w-1.5 h-1.5 rounded-full bg-cyan-500 dark:bg-cyan-400"></span>
             STREAMING
           </span>
         {/if}
@@ -603,7 +689,7 @@
           {#if session.selectedRun.config.gatewayHost}
             <span class="text-emerald-700 dark:text-emerald-300"> vs Router ({session.selectedRun.config.gatewayHost})</span>
           {/if}
-          · {session.samples.length} samples
+          · {session.sampleCount} samples
         {:else}
           Start a stability test above to stream real-time latency telemetry
         {/if}
@@ -813,7 +899,7 @@
   <div class="relative w-full h-82.5 sm:h-90">
     <div bind:this={containerEl} class="w-full h-full"></div>
 
-    {#if session.samples.length === 0}
+    {#if session.sampleCount === 0}
       <div
         class="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none px-6"
       >

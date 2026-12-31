@@ -6,7 +6,7 @@ use packetsteady_core::{
 };
 use serde::Serialize;
 use tauri::ipc::Channel;
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, Manager, State};
 use tauri_plugin_dialog::{DialogExt, FilePath};
 use tokio::sync::oneshot;
 use tokio_util::sync::CancellationToken;
@@ -397,4 +397,14 @@ pub async fn export_run(
         .map_err(|e| format!("Failed to write {}: {e}", path.display()))?;
 
     Ok(true)
+}
+
+#[tauri::command]
+pub fn show_main_window(app: AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        if !window.is_visible().unwrap_or(false) {
+            let _ = window.show();
+            let _ = window.set_focus();
+        }
+    }
 }

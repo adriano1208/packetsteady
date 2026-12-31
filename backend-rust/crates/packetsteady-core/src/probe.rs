@@ -247,64 +247,113 @@ impl HybridIcmpProber {
     }
 
     async fn ping_system(&self, ip: IpAddr, timeout: Duration, payload_size: usize) -> ProbeResult {
-        let timeout_secs = timeout.as_secs_f64().max(0.2);
-        let timeout_arg = format!("{timeout_secs:.2}");
-        let size_arg = payload_size.to_string();
-        let ip_str = ip.to_string();
-
-        let mut cmd = Command::new("ping");
-        if ip.is_ipv6() {
-            cmd.arg("-6");
-        } else {
-            cmd.arg("-4");
-        }
-        cmd.args(["-c", "1", "-n", "-W", &timeout_arg, "-s", &size_arg, &ip_str]);
-
-        let started = Instant::now();
-        let output = match tokio::time::timeout(timeout + Duration::from_millis(500), cmd.output()).await {
-            Ok(Ok(out)) => out,
-            Ok(Err(e)) => {
-                return ProbeResult {
-                    rtt_ms: None,
-                    status: SampleStatus::Error,
-                    ttl: None,
-                    error: Some(format!("Failed to run system ping: {e}")),
-                };
-            }
-            Err(_) => {
-                return ProbeResult {
-                    rtt_ms: None,
-                    status: SampleStatus::Timeout,
-                    ttl: None,
-                    error: Some("System ping timed out".into()),
-                };
-            }
-        };
-
-        let stdout = String::from_utf8_lossy(&output.stdout);
-        if output.status.success() {
-            let rtt_ms = parse_ping_time_ms(&stdout)
-                .unwrap_or_else(|| started.elapsed().as_secs_f64() * 1000.0);
-            let ttl = parse_ping_ttl(&stdout);
-            ProbeResult {
-                rtt_ms: Some(rtt_ms),
-                status: SampleStatus::Ok,
-                ttl,
-                error: None,
-            }
-        } else {
-            let stderr = String::from_utf8_lossy(&output.stderr);
-            let combined = format!("{stdout} {stderr}").to_lowercase();
-            let status = if combined.contains("unreachable") {
-                SampleStatus::Unreachable
-            } else {
-                SampleStatus::Timeout
-            };
-            ProbeResult {
+        #[cfg(target_os = "ios")]
+        {
+            let _ = (ip, timeout, payload_size);
+            return ProbeResult {
                 rtt_ms: None,
-                status,
+                status: SampleStatus::Error,
                 ttl: None,
-                error: Some("Request timed out".into()),
+                error: Some("System ping binary is unavailable in the iOS sandbox; use native ICMP, TCP, or DNS".into()),
+            };
+        }
+
+        #[cfg(not(target_os = "ios"))]
+        {
+            let timeout_secs = timeout.as_secs_f64().max(0.2);
+            let size_arg = payload_size.to_string();
+            let ip_str = ip.to_string();
+
+            let mut cmd = if cfg!(target_os = "android") && std::path::Path::new("/system/bin/ping").exists() {
+                Command::new(if ip.is_ipv6() { "/system/bin/ping6" } else { "/system/bin/ping" })
+            } else {
+                Command::new("ping")
+            };
+
+            #[cfg(target_os = "windows")]
+            {
+                let timeout_ms = timeout.as_millis().max(200).to_string();
+                cmd.args([
+                    if ip.is_ipv6() { "-6" } else { "-4" },
+                    "-n",
+                    "1",
+                    "-w",
+                    &timeout_ms,
+                    "-l",
+                    &size_arg,
+                    &ip_str,
+                ]);
+            }
+
+            #[cfg(target_os = "macos")]
+            {
+                let timeout_ms = timeout.as_millis().max(200).to_string();
+                cmd.args(["-c", "1", "-n", "-W", &timeout_ms, "-s", &size_arg, &ip_str]);
+            }
+
+            #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+            {
+                let timeout_arg = if cfg!(target_os = "android") {
+                    timeout_secs.ceil().max(1.0).to_string()
+                } else {
+                    format!("{timeout_secs:.2}")
+                };
+                if !cfg!(target_os = "android") {
+                    if ip.is_ipv6() {
+                        cmd.arg("-6");
+                    } else {
+                        cmd.arg("-4");
+                    }
+                }
+                cmd.args(["-c", "1", "-n", "-W", &timeout_arg, "-s", &size_arg, &ip_str]);
+            }
+
+            let started = Instant::now();
+            let output = match tokio::time::timeout(timeout + Duration::from_millis(500), cmd.output()).await {
+                Ok(Ok(out)) => out,
+                Ok(Err(e)) => {
+                    return ProbeResult {
+                        rtt_ms: None,
+                        status: SampleStatus::Error,
+                        ttl: None,
+                        error: Some(format!("Failed to run system ping: {e}")),
+                    };
+                }
+                Err(_) => {
+                    return ProbeResult {
+                        rtt_ms: None,
+                        status: SampleStatus::Timeout,
+                        ttl: None,
+                        error: Some("System ping timed out".into()),
+                    };
+                }
+            };
+
+            let stdout = String::from_utf8_lossy(&output.stdout);
+            if output.status.success() {
+                let rtt_ms = parse_ping_time_ms(&stdout)
+                    .unwrap_or_else(|| started.elapsed().as_secs_f64() * 1000.0);
+                let ttl = parse_ping_ttl(&stdout);
+                ProbeResult {
+                    rtt_ms: Some(rtt_ms),
+                    status: SampleStatus::Ok,
+                    ttl,
+                    error: None,
+                }
+            } else {
+                let stderr = String::from_utf8_lossy(&output.stderr);
+                let combined = format!("{stdout} {stderr}").to_lowercase();
+                let status = if combined.contains("unreachable") {
+                    SampleStatus::Unreachable
+                } else {
+                    SampleStatus::Timeout
+                };
+                ProbeResult {
+                    rtt_ms: None,
+                    status,
+                    ttl: None,
+                    error: Some("Request timed out".into()),
+                }
             }
         }
     }

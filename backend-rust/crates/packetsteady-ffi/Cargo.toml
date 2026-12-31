@@ -1,0 +1,19 @@
+[package]
+name = "packetsteady-ffi"
+version.workspace = true
+edition.workspace = true
+description = "C-ABI async FFI bridge embedding packetsteady-core into Flutter (Linux, Android, Windows, macOS, iOS)"
+
+[lib]
+name = "packetsteady_ffi"
+crate-type = ["cdylib", "staticlib", "rlib"]
+
+[dependencies]
+packetsteady-core = { path = "../packetsteady-core" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "sync", "time", "macros"] }
+tokio-util = "0.7"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+uuid = { version = "1", features = ["v4"] }

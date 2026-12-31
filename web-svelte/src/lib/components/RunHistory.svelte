@@ -61,7 +61,7 @@
             <div class="min-w-0">
               <div class="flex items-center gap-1.5">
                 <span
-                  class="w-2 h-2 rounded-full shrink-0 {gradeMeta(run.summary.grade).dotClass} {run.status === 'running' ? 'animate-pulse' : ''}"
+                  class="w-2 h-2 rounded-full shrink-0 {gradeMeta(run.summary.grade).dotClass}"
                 ></span>
                 <span class="text-xs font-mono font-semibold text-slate-900 dark:text-white truncate">
                   {run.config.targetHost}

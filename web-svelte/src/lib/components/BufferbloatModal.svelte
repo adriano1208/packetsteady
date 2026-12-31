@@ -1,17 +1,12 @@
 <script lang="ts">
-  import { onDestroy } from 'svelte';
-  import * as echarts from 'echarts/core';
-  import { LineChart } from 'echarts/charts';
-  import { GridComponent, TooltipComponent } from 'echarts/components';
-  import { CanvasRenderer } from 'echarts/renderers';
+  import { onDestroy, onMount } from 'svelte';
   import { X, Gauge, Play, Loader2 } from 'lucide-svelte';
 
   import { client } from '../api/client';
   import { session } from '../state/session.svelte';
   import { theme } from '../state/theme.svelte';
   import type { BufferbloatPhase, BufferbloatPoint, BufferbloatResult } from '../types';
-
-  echarts.use([LineChart, GridComponent, TooltipComponent, CanvasRenderer]);
+  import { loadECharts, type EChartsInstance, type EChartsModule } from '../utils/echarts';
 
   let target = $state('1.1.1.1');
   let running = $state(false);
@@ -20,8 +15,15 @@
   let result = $state<BufferbloatResult | null>(null);
   let errorMsg = $state<string | null>(null);
   let chartEl = $state<HTMLDivElement | null>(null);
-  let chart: echarts.ECharts | null = null;
+  let chart = $state.raw<EChartsInstance | null>(null);
+  let echartsMod = $state.raw<EChartsModule | null>(null);
   let unsub: (() => void) | null = null;
+
+  onMount(() => {
+    void loadECharts().then((ec) => {
+      echartsMod = ec;
+    });
+  });
 
   function startTest() {
     stopStream();
@@ -71,9 +73,9 @@
 
   $effect(() => {
     const dark = theme.isDark;
-    if (!session.showBufferbloatModal || !chartEl) return;
+    if (!session.showBufferbloatModal || !chartEl || !echartsMod) return;
     if (!chart) {
-      chart = echarts.init(chartEl, undefined, { renderer: 'canvas' });
+      chart = echartsMod.init(chartEl, undefined, { renderer: 'canvas' });
     }
     const labels = points.map((p) => `#${p.seq}`);
     const idleSeries = points.map((p) => (p.phase === 'idle' ? p.rttMs : null));
@@ -92,7 +94,7 @@
         borderColor: axisLine,
         textStyle: {
           color: dark ? '#e2e8f0' : '#0f172a',
-          fontFamily: 'JetBrains Mono, monospace',
+          fontFamily: 'JetBrains Mono Variable, JetBrains Mono, monospace',
           fontSize: 11,
         },
       },

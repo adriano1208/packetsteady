@@ -35,6 +35,38 @@ yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
 
+# --- Flutter / Dart ---
+**/.dart_tool/
+**/.packages
+**/.pub-cache/
+**/.pub/
+**/.flutter-plugins
+**/.flutter-plugins-dependencies
+**/flutter_export_environment.sh
+frontend-flutter/build/
+frontend-flutter/linux/native/
+frontend-flutter/linux/flutter/ephemeral/
+frontend-flutter/windows/flutter/ephemeral/
+frontend-flutter/macos/Flutter/ephemeral/
+frontend-flutter/ios/Flutter/ephemeral/
+frontend-flutter/ios/Pods/
+frontend-flutter/ios/.symlinks/
+frontend-flutter/macos/Pods/
+frontend-flutter/macos/.symlinks/
+frontend-flutter/android/.gradle/
+frontend-flutter/android/local.properties
+frontend-flutter/android/app/src/main/jniLibs/
+frontend-flutter/**/*.iml
+frontend-flutter/**/*.ipr
+frontend-flutter/**/*.iws
+frontend-flutter/.idea/
+frontend-flutter/.metadata
+frontend-flutter/app.*.symbols
+frontend-flutter/app.*.map.json
+*.apk
+*.aab
+*.ipa
+
 # --- Local Data & SQLite ---
 /data/
 *.db

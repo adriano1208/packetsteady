@@ -1,3 +1,6 @@
+use std::sync::{OnceLock, RwLock};
+
+use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 use tokio::process::Command;
 
@@ -20,6 +23,101 @@ pub struct WifiSnapshot {
     pub node_alias: Option<String>,
 }
 
+impl WifiSnapshot {
+    /// Normalizes externally supplied snapshots (e.g., from Android WifiManager or iOS/macOS/Windows)
+    /// so BSSID casing, band, and channel are consistent across all platforms.
+    pub fn normalized(mut self) -> Self {
+        if let Some(ref mut bssid) = self.bssid {
+            let trimmed = bssid.trim();
+            if trimmed.is_empty() || trimmed == "02:00:00:00:00:00" {
+                self.bssid = None;
+            } else {
+                *bssid = trimmed.to_uppercase();
+            }
+        }
+        if let Some(freq) = self.freq_mhz {
+            if self.band.is_none() {
+                self.band = Some(freq_to_band(freq).to_string());
+            }
+            if self.channel.is_none() {
+                self.channel = freq_to_channel(freq);
+            }
+        }
+        self
+    }
+}
+
+/// Platform abstraction for polling live Wi-Fi radio & mesh roaming telemetry.
+#[async_trait]
+pub trait WifiProvider: Send + Sync {
+    /// Detect the active Wi-Fi interface name, if any.
+    async fn detect_interface(&self) -> Option<String>;
+
+    /// Poll a live Wi-Fi snapshot. `interface_hint` avoids re-detecting the interface on Linux.
+    async fn poll_snapshot(&self, interface_hint: Option<&str>) -> Option<WifiSnapshot>;
+
+    /// True if polling is cheap/in-memory (e.g. pushed from Android/iOS platform channel)
+    /// so tests can check even if Wi-Fi was initially disconnected when the run started.
+    fn is_push_based(&self) -> bool {
+        false
+    }
+}
+
+/// Default Linux Wi-Fi provider backed by `/proc/net/wireless` and `iw dev <iface> link`.
+#[derive(Debug, Default, Clone, Copy)]
+pub struct LinuxWifiProvider;
+
+#[async_trait]
+impl WifiProvider for LinuxWifiProvider {
+    async fn detect_interface(&self) -> Option<String> {
+        detect_wifi_interface().await
+    }
+
+    async fn poll_snapshot(&self, interface_hint: Option<&str>) -> Option<WifiSnapshot> {
+        poll_wifi_snapshot(interface_hint).await
+    }
+}
+
+/// Thread-safe push-based Wi-Fi provider for mobile & cross-platform hosts (Android WifiManager,
+/// iOS NEHotspotNetwork, Windows WLAN API, macOS CoreWLAN) that feed snapshots over FFI.
+#[derive(Debug, Default)]
+pub struct ExternalWifiProvider {
+    latest: RwLock<Option<WifiSnapshot>>,
+}
+
+impl ExternalWifiProvider {
+    pub fn new() -> Self {
+        Self {
+            latest: RwLock::new(None),
+        }
+    }
+
+    pub fn update(&self, snapshot: Option<WifiSnapshot>) {
+        if let Ok(mut guard) = self.latest.write() {
+            *guard = snapshot.map(WifiSnapshot::normalized);
+        }
+    }
+
+    pub fn latest(&self) -> Option<WifiSnapshot> {
+        self.latest.read().ok().and_then(|g| g.clone())
+    }
+}
+
+#[async_trait]
+impl WifiProvider for ExternalWifiProvider {
+    async fn detect_interface(&self) -> Option<String> {
+        self.latest().map(|s| s.interface)
+    }
+
+    async fn poll_snapshot(&self, _interface_hint: Option<&str>) -> Option<WifiSnapshot> {
+        self.latest()
+    }
+
+    fn is_push_based(&self) -> bool {
+        true
+    }
+}
+
 /// User-assigned friendly name for a mesh access point BSSID (e.g. "Office Node 5GHz").
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
@@ -31,13 +129,16 @@ pub struct BssidAlias {
 }
 
 fn iw_binary() -> &'static str {
-    if std::path::Path::new("/usr/sbin/iw").exists() {
-        "/usr/sbin/iw"
-    } else if std::path::Path::new("/sbin/iw").exists() {
-        "/sbin/iw"
-    } else {
-        "iw"
-    }
+    static IW_PATH: OnceLock<&'static str> = OnceLock::new();
+    IW_PATH.get_or_init(|| {
+        if std::path::Path::new("/usr/sbin/iw").exists() {
+            "/usr/sbin/iw"
+        } else if std::path::Path::new("/sbin/iw").exists() {
+            "/sbin/iw"
+        } else {
+            "iw"
+        }
+    })
 }
 
 /// Detect the active managed Linux Wi-Fi interface (e.g., `wlp3s0`, `wlan0`).

@@ -19,7 +19,7 @@
   ];
 </script>
 
-<header class="ps-header border-b backdrop-blur-md sticky top-0 z-20">
+<header class="ps-header border-b sticky top-0 z-20">
   <div class="max-w-400 mx-auto px-3 sm:px-5 h-14 flex items-center justify-between gap-4">
     <!-- Brand -->
     <div class="flex items-center gap-3">
@@ -78,7 +78,7 @@
         <span class="hidden sm:inline">Compare</span>
       </button>
 
-      {#if session.selectedRun && session.samples.length > 0}
+      {#if session.selectedRun && session.sampleCount > 0}
         <div class="hidden xl:flex items-center gap-1.5">
           <button
             type="button"

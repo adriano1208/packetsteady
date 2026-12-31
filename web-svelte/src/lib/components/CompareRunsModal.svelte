@@ -1,18 +1,13 @@
 <script lang="ts">
-  import { onDestroy } from 'svelte';
-  import * as echarts from 'echarts/core';
-  import { LineChart } from 'echarts/charts';
-  import { GridComponent, TooltipComponent } from 'echarts/components';
-  import { CanvasRenderer } from 'echarts/renderers';
+  import { onDestroy, onMount } from 'svelte';
   import { X, GitCompareArrows } from 'lucide-svelte';
 
   import { client } from '../api/client';
   import { session } from '../state/session.svelte';
   import { theme } from '../state/theme.svelte';
   import type { CompareRunsResponse } from '../types';
+  import { loadECharts, type EChartsInstance, type EChartsModule } from '../utils/echarts';
   import { formatMs, formatPct, formatShortDate } from '../utils/format';
-
-  echarts.use([LineChart, GridComponent, TooltipComponent, CanvasRenderer]);
 
   let runAId = $state('');
   let runBId = $state('');
@@ -20,7 +15,14 @@
   let loading = $state(false);
   let errorMsg = $state<string | null>(null);
   let chartEl = $state<HTMLDivElement | null>(null);
-  let chart: echarts.ECharts | null = null;
+  let chart = $state.raw<EChartsInstance | null>(null);
+  let echartsMod = $state.raw<EChartsModule | null>(null);
+
+  onMount(() => {
+    void loadECharts().then((ec) => {
+      echartsMod = ec;
+    });
+  });
 
   $effect(() => {
     if (session.showCompareModal && session.runs.length >= 2) {
@@ -52,9 +54,9 @@
 
   $effect(() => {
     const dark = theme.isDark;
-    if (!session.showCompareModal || !chartEl || !data) return;
+    if (!session.showCompareModal || !chartEl || !data || !echartsMod) return;
     if (!chart) {
-      chart = echarts.init(chartEl, undefined, { renderer: 'canvas' });
+      chart = echartsMod.init(chartEl, undefined, { renderer: 'canvas' });
     }
     const maxLen = Math.max(data.samplesA.length, data.samplesB.length);
     const xLabels = Array.from({ length: maxLen }, (_, i) => `#${i + 1}`);
@@ -75,7 +77,7 @@
         borderColor: axisLine,
         textStyle: {
           color: dark ? '#e2e8f0' : '#0f172a',
-          fontFamily: 'JetBrains Mono, monospace',
+          fontFamily: 'JetBrains Mono Variable, JetBrains Mono, monospace',
           fontSize: 11,
         },
       },

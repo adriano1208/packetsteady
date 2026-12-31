@@ -4,12 +4,99 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>PacketSteady — Network Stability & Latency Auditor</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap"
-      rel="stylesheet"
-    />
+    <style>
+      html,
+      body {
+        margin: 0;
+        background-color: #f1f5f9;
+        color: #0f172a;
+      }
+      html.dark,
+      html.dark body {
+        background-color: #070d19;
+        color: #e2e8f0;
+      }
+      #ps-boot-loader {
+        position: fixed;
+        inset: 0;
+        z-index: 9999;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 14px;
+        background-color: #f1f5f9;
+        font-family: ui-sans-serif, system-ui, -apple-system, sans-serif;
+        transition: opacity 180ms ease-out;
+      }
+      html.dark #ps-boot-loader {
+        background-color: #070d19;
+      }
+      #ps-boot-loader.ps-boot-hidden {
+        opacity: 0;
+        pointer-events: none;
+      }
+      .ps-boot-brand {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        font-size: 18px;
+        font-weight: 600;
+        letter-spacing: -0.02em;
+        color: #0f172a;
+      }
+      html.dark .ps-boot-brand {
+        color: #f8fafc;
+      }
+      .ps-boot-icon {
+        width: 30px;
+        height: 30px;
+        border-radius: 9px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: rgba(8, 145, 178, 0.14);
+        border: 1px solid rgba(8, 145, 178, 0.32);
+        color: #0891b2;
+      }
+      html.dark .ps-boot-icon {
+        background: rgba(34, 211, 238, 0.12);
+        border-color: rgba(34, 211, 238, 0.28);
+        color: #22d3ee;
+      }
+      .ps-boot-track {
+        width: 210px;
+        height: 3px;
+        border-radius: 9999px;
+        overflow: hidden;
+        background: rgba(148, 163, 184, 0.28);
+      }
+      html.dark .ps-boot-track {
+        background: rgba(51, 65, 85, 0.65);
+      }
+      .ps-boot-bar {
+        width: 42%;
+        height: 100%;
+        border-radius: 9999px;
+        background: linear-gradient(90deg, #0891b2, #22d3ee);
+        animation: ps-boot-slide 1.15s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+      }
+      .ps-boot-sub {
+        font-size: 12px;
+        color: #64748b;
+      }
+      html.dark .ps-boot-sub {
+        color: #94a3b8;
+      }
+      @keyframes ps-boot-slide {
+        0% {
+          transform: translateX(-110%);
+        }
+        100% {
+          transform: translateX(260%);
+        }
+      }
+    </style>
     <script>
       (function () {
         var saved = localStorage.getItem('packetsteady-theme') || 'system';
@@ -17,10 +104,30 @@
         var dark = saved === 'dark' || (saved === 'system' && prefersDark);
         document.documentElement.classList.toggle('dark', dark);
         document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+        requestAnimationFrame(function () {
+          requestAnimationFrame(function () {
+            var internals = window.__TAURI_INTERNALS__;
+            if (internals && typeof internals.invoke === 'function') {
+              internals.invoke('show_main_window').catch(function () {});
+            }
+          });
+        });
       })();
     </script>
   </head>
   <body class="antialiased selection:bg-cyan-500/25">
+    <div id="ps-boot-loader" role="status" aria-live="polite">
+      <div class="ps-boot-brand">
+        <span class="ps-boot-icon" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M22 12h-4l-3 9L9 3l-3 9H2" />
+          </svg>
+        </span>
+        <span>PacketSteady</span>
+      </div>
+      <div class="ps-boot-track"><div class="ps-boot-bar"></div></div>
+      <div class="ps-boot-sub">Initializing network telemetry…</div>
+    </div>
     <div id="app"></div>
     <script type="module" src="/src/main.ts"></script>
   </body>

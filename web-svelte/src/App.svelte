@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { invoke } from '@tauri-apps/api/core';
   import { AlertCircle } from 'lucide-svelte';
 
   import Header from './lib/components/Header.svelte';
@@ -11,17 +12,30 @@
   import HistogramChart from './lib/components/HistogramChart.svelte';
   import AnomalyFeed from './lib/components/AnomalyFeed.svelte';
   import RunHistory from './lib/components/RunHistory.svelte';
-  import BufferbloatModal from './lib/components/BufferbloatModal.svelte';
-  import CompareRunsModal from './lib/components/CompareRunsModal.svelte';
-  import HistoryModal from './lib/components/HistoryModal.svelte';
-  import ConfirmClearModal from './lib/components/ConfirmClearModal.svelte';
   import { session } from './lib/state/session.svelte';
   import { theme } from './lib/state/theme.svelte';
 
+  function dismissBootLoader() {
+    const el = document.getElementById('ps-boot-loader');
+    if (!el || el.classList.contains('ps-boot-hidden')) return;
+    el.classList.add('ps-boot-hidden');
+    window.setTimeout(() => el.remove(), 220);
+  }
+
   onMount(() => {
     theme.init();
-    session.init();
+    if (typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window) {
+      void invoke('show_main_window').catch(() => {});
+    }
+
+    const fallbackTimer = window.setTimeout(dismissBootLoader, 1500);
+    void session.init().finally(() => {
+      window.clearTimeout(fallbackTimer);
+      requestAnimationFrame(dismissBootLoader);
+    });
+
     return () => {
+      window.clearTimeout(fallbackTimer);
       theme.destroy();
       session.destroy();
     };
@@ -84,8 +98,24 @@
     </div>
   </main>
 
-  <BufferbloatModal />
-  <CompareRunsModal />
-  <HistoryModal />
-  <ConfirmClearModal />
+  {#if session.showBufferbloatModal}
+    {#await import('./lib/components/BufferbloatModal.svelte') then { default: BufferbloatModal }}
+      <BufferbloatModal />
+    {/await}
+  {/if}
+  {#if session.showCompareModal}
+    {#await import('./lib/components/CompareRunsModal.svelte') then { default: CompareRunsModal }}
+      <CompareRunsModal />
+    {/await}
+  {/if}
+  {#if session.showHistoryModal}
+    {#await import('./lib/components/HistoryModal.svelte') then { default: HistoryModal }}
+      <HistoryModal />
+    {/await}
+  {/if}
+  {#if session.showClearConfirmModal}
+    {#await import('./lib/components/ConfirmClearModal.svelte') then { default: ConfirmClearModal }}
+      <ConfirmClearModal />
+    {/await}
+  {/if}
 </div>

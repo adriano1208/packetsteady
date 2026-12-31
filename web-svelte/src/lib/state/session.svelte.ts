@@ -31,15 +31,22 @@ function wifiSnapshotsEqual(a: WifiSnapshot | null, b: WifiSnapshot | null): boo
 }
 
 export class PacketSteadySession {
-  health = $state<HealthResponse | null>(null);
-  wifi = $state<WifiSnapshot | null>(null);
-  aliases = $state<BssidAlias[]>([]);
+  health = $state.raw<HealthResponse | null>(null);
+  wifi = $state.raw<WifiSnapshot | null>(null);
+  aliases = $state.raw<BssidAlias[]>([]);
   backendOnline = $state<boolean>(false);
-  runs = $state<TestRun[]>([]);
-  selectedRun = $state<TestRun | null>(null);
-  samples = $state<PingSample[]>([]);
-  analysis = $state<RunAnalysis | null>(null);
-  ratingHistory = $state<number[]>([]);
+  runs = $state.raw<TestRun[]>([]);
+  selectedRun = $state.raw<TestRun | null>(null);
+  /** Non-proxied sample buffer; pair reads with `samplesVersion` or `sampleCount` for reactivity. */
+  samples: PingSample[] = [];
+  samplesVersion = $state<number>(0);
+  sampleCount = $state<number>(0);
+  hasOkSamples = $state<boolean>(false);
+  hasGatewaySamples = $state<boolean>(false);
+  hasMeshNodeSamples = $state<boolean>(false);
+  hasWifiSignalSamples = $state<boolean>(false);
+  analysis = $state.raw<RunAnalysis | null>(null);
+  ratingHistory = $state.raw<number[]>([]);
   elapsedMs = $state<number>(0);
   remainingMs = $state<number | null>(null);
   isStarting = $state<boolean>(false);
@@ -66,6 +73,9 @@ export class PacketSteadySession {
   private wifiPollTimer: ReturnType<typeof setInterval> | null = null;
   private visibilityHandler: (() => void) | null = null;
   private samplesSinceAnalysis = 0;
+  private lastAnalysisAt = 0;
+  private lastRunListSyncAt = 0;
+  private wifiPollTick = 0;
 
   isRunning = $derived(this.selectedRun?.status === 'running');
 
@@ -129,9 +139,54 @@ export class PacketSteadySession {
     }
   }
 
+  private resetSamples(next: PingSample[]) {
+    this.samples = next;
+    this.sampleCount = next.length;
+    let hasOk = false;
+    let hasGw = false;
+    let hasNode = false;
+    let hasSig = false;
+    for (let i = 0; i < next.length; i++) {
+      const s = next[i];
+      if (!hasOk && s.status === 'ok') hasOk = true;
+      if (!hasGw && s.gatewayRttMs !== null && s.gatewayRttMs !== undefined) hasGw = true;
+      if (!hasNode && s.meshNodeRttMs !== null && s.meshNodeRttMs !== undefined) hasNode = true;
+      if (!hasSig && s.wifiSignalDbm !== null && s.wifiSignalDbm !== undefined) hasSig = true;
+      if (hasOk && hasGw && hasNode && hasSig) break;
+    }
+    this.hasOkSamples = hasOk;
+    this.hasGatewaySamples = hasGw;
+    this.hasMeshNodeSamples = hasNode;
+    this.hasWifiSignalSamples = hasSig;
+    this.samplesVersion++;
+  }
+
+  private appendSample(sample: PingSample) {
+    if (this.samples.length >= MAX_LIVE_SAMPLES) {
+      this.samples.shift();
+    }
+    this.samples.push(sample);
+    this.sampleCount = this.samples.length;
+    if (!this.hasOkSamples && sample.status === 'ok') this.hasOkSamples = true;
+    if (!this.hasGatewaySamples && sample.gatewayRttMs !== null && sample.gatewayRttMs !== undefined) {
+      this.hasGatewaySamples = true;
+    }
+    if (!this.hasMeshNodeSamples && sample.meshNodeRttMs !== null && sample.meshNodeRttMs !== undefined) {
+      this.hasMeshNodeSamples = true;
+    }
+    if (!this.hasWifiSignalSamples && sample.wifiSignalDbm !== null && sample.wifiSignalDbm !== undefined) {
+      this.hasWifiSignalSamples = true;
+    }
+    this.samplesVersion++;
+  }
+
   private startWifiPolling() {
     if (this.wifiPollTimer) clearInterval(this.wifiPollTimer);
     this.wifiPollTimer = setInterval(() => {
+      this.wifiPollTick++;
+      // While a test is running, live samples already stream Wi-Fi radio telemetry;
+      // cut standalone `iw` polling frequency in half to avoid redundant subprocesses.
+      if (this.isRunning && this.wifiPollTick % 2 !== 0) return;
       void this.pollWifiOnce();
     }, IDLE_WIFI_POLL_MS);
 
@@ -189,10 +244,12 @@ export class PacketSteadySession {
     try {
       const run = await client.startTest(config);
       this.selectedRun = run;
-      this.samples = [];
+      this.resetSamples([]);
       this.analysis = null;
       this.ratingHistory = [];
       this.samplesSinceAnalysis = 0;
+      this.lastAnalysisAt = 0;
+      this.lastRunListSyncAt = performance.now();
       this.elapsedMs = 0;
       this.remainingMs = config.durationSecs ? config.durationSecs * 1000 : null;
       this.runs = [run, ...this.runs.filter((r) => r.id !== run.id)];
@@ -232,7 +289,7 @@ export class PacketSteadySession {
         client.getAnalysis(id).catch(() => null),
       ]);
       this.selectedRun = run;
-      this.samples = samples;
+      this.resetSamples(samples);
       this.analysis = analysis;
       this.ratingHistory = run.summary.sent > 0 ? [run.summary.rating.score] : [];
       this.elapsedMs =
@@ -269,7 +326,7 @@ export class PacketSteadySession {
           await this.selectRun(this.runs[0].id);
         } else {
           this.selectedRun = null;
-          this.samples = [];
+          this.resetSamples([]);
           this.analysis = null;
         }
       }
@@ -285,7 +342,7 @@ export class PacketSteadySession {
       await client.clearAllRuns(clearAliases);
       this.runs = [];
       this.selectedRun = null;
-      this.samples = [];
+      this.resetSamples([]);
       this.analysis = null;
       this.ratingHistory = [];
       this.elapsedMs = 0;
@@ -336,12 +393,36 @@ export class PacketSteadySession {
 
           const lastSeq = this.samples.length > 0 ? this.samples[this.samples.length - 1].seq : 0;
           if (evt.sample.seq > lastSeq) {
-            if (this.samples.length >= MAX_LIVE_SAMPLES) {
-              this.samples = [...this.samples.slice(1), evt.sample];
-            } else {
-              this.samples = [...this.samples, evt.sample];
-            }
+            this.appendSample(evt.sample);
             this.samplesSinceAnalysis++;
+          }
+
+          // Keep live Wi-Fi strip fresh directly from sample telemetry without extra polls
+          const bssid = evt.sample.wifiBssid;
+          if (this.wifi && bssid) {
+            const s = evt.sample;
+            const nextAlias = this.aliasMap[bssid.toUpperCase()] ?? this.wifi.nodeAlias;
+            if (
+              this.wifi.bssid !== bssid ||
+              this.wifi.signalDbm !== (s.wifiSignalDbm ?? this.wifi.signalDbm) ||
+              this.wifi.freqMhz !== (s.wifiFreqMhz ?? this.wifi.freqMhz) ||
+              this.wifi.band !== (s.wifiBand ?? this.wifi.band) ||
+              this.wifi.txBitrateMbps !== (s.wifiTxMbps ?? this.wifi.txBitrateMbps) ||
+              this.wifi.rxBitrateMbps !== (s.wifiRxMbps ?? this.wifi.rxBitrateMbps) ||
+              this.wifi.nodeAlias !== nextAlias
+            ) {
+              this.wifi = {
+                ...this.wifi,
+                connected: true,
+                bssid,
+                signalDbm: s.wifiSignalDbm ?? this.wifi.signalDbm,
+                freqMhz: s.wifiFreqMhz ?? this.wifi.freqMhz,
+                band: s.wifiBand ?? this.wifi.band,
+                txBitrateMbps: s.wifiTxMbps ?? this.wifi.txBitrateMbps,
+                rxBitrateMbps: s.wifiRxMbps ?? this.wifi.rxBitrateMbps,
+                nodeAlias: nextAlias,
+              };
+            }
           }
 
           const updated: TestRun = {
@@ -359,11 +440,21 @@ export class PacketSteadySession {
 
           this.elapsedMs = evt.elapsedMs;
           this.remainingMs = evt.remainingMs;
-          this.updateRunInList(updated);
+
+          const now = performance.now();
+          if (now - this.lastRunListSyncAt >= 2500) {
+            this.lastRunListSyncAt = now;
+            this.updateRunInList(updated);
+          }
 
           // Periodically refresh server-side anomaly & periodicity analysis while streaming
-          if (this.samplesSinceAnalysis >= 5 || evt.sample.status !== 'ok') {
+          const dropOccurred = evt.sample.status !== 'ok';
+          if (
+            dropOccurred ||
+            (this.samplesSinceAnalysis >= 10 && now - this.lastAnalysisAt >= 4500)
+          ) {
             this.samplesSinceAnalysis = 0;
+            this.lastAnalysisAt = now;
             void this.refreshAnalysis(evt.runId);
           }
         },

@@ -1,21 +1,21 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import * as echarts from 'echarts/core';
-  import { BarChart } from 'echarts/charts';
-  import { GridComponent, TooltipComponent } from 'echarts/components';
-  import { CanvasRenderer } from 'echarts/renderers';
   import { BarChart3 } from 'lucide-svelte';
 
   import { session } from '../state/session.svelte';
   import { theme } from '../state/theme.svelte';
+  import { loadECharts, type EChartsInstance } from '../utils/echarts';
   import { formatMs } from '../utils/format';
 
-  echarts.use([BarChart, GridComponent, TooltipComponent, CanvasRenderer]);
-
   let containerEl = $state<HTMLDivElement | null>(null);
-  let chart: echarts.ECharts | null = null;
+  let chart = $state.raw<EChartsInstance | null>(null);
+  let visibleTick = $state(0);
+  let lastDrawAt = 0;
+  let lastThemeKey = '';
+  let pendingTimer: ReturnType<typeof setTimeout> | null = null;
 
   const summary = $derived(session.selectedRun?.summary);
+  const hasOkSamples = $derived(session.hasOkSamples);
 
   function buildHistogram(rtts: number[], binCount = 14) {
     if (rtts.length === 0) return { labels: [] as string[], counts: [] as number[] };
@@ -47,26 +47,38 @@
   }
 
   onMount(() => {
-    if (!containerEl) return;
-    chart = echarts.init(containerEl, undefined, { renderer: 'canvas' });
+    let cancelled = false;
+    let observer: ResizeObserver | null = null;
 
-    const observer = new ResizeObserver(() => chart?.resize());
-    observer.observe(containerEl);
+    const onVisibility = () => {
+      if (!document.hidden) {
+        visibleTick++;
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+
+    void loadECharts().then((ec) => {
+      if (cancelled || !containerEl) return;
+      const instance = ec.init(containerEl, undefined, { renderer: 'canvas' });
+      chart = instance;
+      observer = new ResizeObserver(() => instance.resize());
+      observer.observe(containerEl);
+    });
 
     return () => {
-      observer.disconnect();
+      cancelled = true;
+      document.removeEventListener('visibilitychange', onVisibility);
+      if (pendingTimer !== null) {
+        clearTimeout(pendingTimer);
+        pendingTimer = null;
+      }
+      observer?.disconnect();
       chart?.dispose();
       chart = null;
     };
   });
 
-  $effect(() => {
-    const dark = theme.isDark;
-    const rtts = session.samples
-      .filter((s) => s.status === 'ok' && s.rttMs !== null)
-      .map((s) => s.rttMs as number);
-
-    if (!chart) return;
+  function renderHistogram(instance: EChartsInstance, dark: boolean, rtts: number[], notMerge: boolean) {
 
     const { labels, counts } = buildHistogram(rtts);
     const total = counts.length || 1;
@@ -74,7 +86,7 @@
     const axisLabelColor = dark ? '#64748b' : '#475569';
     const splitLineColor = dark ? 'rgba(30, 45, 74, 0.5)' : 'rgba(203, 213, 225, 0.8)';
 
-    chart.setOption(
+    instance.setOption(
       {
         animation: false,
         backgroundColor: 'transparent',
@@ -91,7 +103,7 @@
           borderColor: axisLineColor,
           textStyle: {
             color: dark ? '#e2e8f0' : '#0f172a',
-            fontFamily: 'JetBrains Mono, monospace',
+            fontFamily: 'JetBrains Mono Variable, JetBrains Mono, monospace',
             fontSize: 11,
           },
           formatter: (params: unknown) => {
@@ -108,7 +120,7 @@
           axisLine: { lineStyle: { color: axisLineColor } },
           axisLabel: {
             color: axisLabelColor,
-            fontFamily: 'JetBrains Mono, monospace',
+            fontFamily: 'JetBrains Mono Variable, JetBrains Mono, monospace',
             fontSize: 10,
             interval: 'auto',
           },
@@ -118,7 +130,7 @@
           minInterval: 1,
           axisLabel: {
             color: axisLabelColor,
-            fontFamily: 'JetBrains Mono, monospace',
+            fontFamily: 'JetBrains Mono Variable, JetBrains Mono, monospace',
             fontSize: 10,
           },
           splitLine: {
@@ -154,8 +166,47 @@
           },
         ],
       },
-      { notMerge: true },
+      { notMerge, lazyUpdate: true },
     );
+  }
+
+  $effect(() => {
+    void session.samplesVersion;
+    void visibleTick;
+    const dark = theme.isDark;
+    const samples = session.samples;
+    const isRunning = session.isRunning;
+    const runId = session.selectedRun?.id ?? '';
+    const instance = chart;
+
+    if (!instance || document.hidden) return;
+
+    const themeKey = `${runId}|${dark}`;
+    const notMerge = themeKey !== lastThemeKey;
+
+    const execute = () => {
+      pendingTimer = null;
+      lastDrawAt = performance.now();
+      lastThemeKey = themeKey;
+      const rtts: number[] = [];
+      for (let i = 0; i < samples.length; i++) {
+        const s = samples[i];
+        if (s.status === 'ok' && s.rttMs !== null) rtts.push(s.rttMs);
+      }
+      renderHistogram(instance, dark, rtts, notMerge);
+    };
+
+    if (pendingTimer !== null) {
+      clearTimeout(pendingTimer);
+      pendingTimer = null;
+    }
+
+    const elapsed = performance.now() - lastDrawAt;
+    if (!isRunning || notMerge || elapsed >= 2000) {
+      execute();
+    } else {
+      pendingTimer = setTimeout(execute, 2000 - elapsed);
+    }
   });
 </script>
 
@@ -195,7 +246,7 @@
 
   <div class="relative flex-1 min-h-0 w-full">
     <div bind:this={containerEl} class="w-full h-full"></div>
-    {#if session.samples.filter((s) => s.status === 'ok').length === 0}
+    {#if !hasOkSamples}
       <div class="absolute inset-0 flex items-center justify-center text-xs text-slate-500 pointer-events-none">
         Histogram populates as replies arrive
       </div>

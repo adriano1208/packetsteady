@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::net::IpAddr;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -20,7 +20,7 @@ use crate::models::{
 use crate::probe::ProbeExecutor;
 use crate::stats::StatisticsEngine;
 use crate::storage::{downsample_preserving_anomalies, TestStore};
-use crate::wifi::{detect_wifi_interface, poll_wifi_snapshot, BssidAlias, WifiSnapshot};
+use crate::wifi::{BssidAlias, LinuxWifiProvider, WifiProvider, WifiSnapshot};
 
 const MAX_LIVE_MEMORY_SAMPLES: usize = 5_000;
 
@@ -28,7 +28,7 @@ struct ActiveSession {
     run: TestRun,
     cancel: CancellationToken,
     tx: broadcast::Sender<TestEvent>,
-    samples: Vec<PingSample>,
+    samples: VecDeque<PingSample>,
     evicted_to_disk: bool,
 }
 
@@ -48,12 +48,22 @@ enum PersistOp {
 pub struct TestSessionManager {
     prober: Arc<dyn ProbeExecutor>,
     store: Arc<dyn TestStore>,
+    wifi_provider: Arc<dyn WifiProvider>,
     active: Arc<RwLock<HashMap<String, ActiveSession>>>,
+    alias_cache: Arc<RwLock<Option<HashMap<String, String>>>>,
     persist_tx: mpsc::UnboundedSender<PersistOp>,
 }
 
 impl TestSessionManager {
     pub fn new(prober: Arc<dyn ProbeExecutor>, store: Arc<dyn TestStore>) -> Self {
+        Self::with_wifi_provider(prober, store, Arc::new(LinuxWifiProvider))
+    }
+
+    pub fn with_wifi_provider(
+        prober: Arc<dyn ProbeExecutor>,
+        store: Arc<dyn TestStore>,
+        wifi_provider: Arc<dyn WifiProvider>,
+    ) -> Self {
         if let Err(e) = store.mark_stale_running_as_stopped() {
             error!("Failed to mark stale running tests as stopped: {e}");
         }
@@ -97,7 +107,9 @@ impl TestSessionManager {
         Self {
             prober,
             store,
+            wifi_provider,
             active: Arc::new(RwLock::new(HashMap::new())),
+            alias_cache: Arc::new(RwLock::new(None)),
             persist_tx,
         }
     }
@@ -106,12 +118,26 @@ impl TestSessionManager {
         self.prober.mode()
     }
 
+    async fn cached_alias_map(&self) -> Result<HashMap<String, String>, CoreError> {
+        {
+            let guard = self.alias_cache.read().await;
+            if let Some(ref map) = *guard {
+                return Ok(map.clone());
+            }
+        }
+        let store = Arc::clone(&self.store);
+        let map = tokio::task::spawn_blocking(move || store.alias_map())
+            .await
+            .map_err(|e| CoreError::Storage(e.to_string()))??;
+        *self.alias_cache.write().await = Some(map.clone());
+        Ok(map)
+    }
+
     /// Poll live Wi-Fi radio telemetry and attach any user-configured mesh node alias.
     pub async fn current_wifi(&self) -> Option<WifiSnapshot> {
-        let mut snap = poll_wifi_snapshot(None).await?;
+        let mut snap = self.wifi_provider.poll_snapshot(None).await?;
         if let Some(ref bssid) = snap.bssid {
-            let store = Arc::clone(&self.store);
-            if let Ok(Ok(map)) = tokio::task::spawn_blocking(move || store.alias_map()).await {
+            if let Ok(map) = self.cached_alias_map().await {
                 snap.node_alias = map.get(bssid).cloned();
             }
         }
@@ -127,16 +153,20 @@ impl TestSessionManager {
 
     pub async fn upsert_alias(&self, bssid: String, alias: String) -> Result<BssidAlias, CoreError> {
         let store = Arc::clone(&self.store);
-        tokio::task::spawn_blocking(move || store.upsert_alias(&bssid, &alias))
+        let saved = tokio::task::spawn_blocking(move || store.upsert_alias(&bssid, &alias))
             .await
-            .map_err(|e| CoreError::Storage(e.to_string()))?
+            .map_err(|e| CoreError::Storage(e.to_string()))??;
+        *self.alias_cache.write().await = None;
+        Ok(saved)
     }
 
     pub async fn delete_alias(&self, bssid: String) -> Result<bool, CoreError> {
         let store = Arc::clone(&self.store);
-        tokio::task::spawn_blocking(move || store.delete_alias(&bssid))
+        let deleted = tokio::task::spawn_blocking(move || store.delete_alias(&bssid))
             .await
-            .map_err(|e| CoreError::Storage(e.to_string()))?
+            .map_err(|e| CoreError::Storage(e.to_string()))??;
+        *self.alias_cache.write().await = None;
+        Ok(deleted)
     }
 
     /// Validate config, resolve target (and optional gateway), persist initial record, and launch ping loop.
@@ -177,9 +207,10 @@ impl TestSessionManager {
             None => None,
         };
 
-        let wifi_iface = detect_wifi_interface().await;
+        let wifi_iface = self.wifi_provider.detect_interface().await;
         let initial_wifi = match wifi_iface.as_deref() {
-            Some(iface) => poll_wifi_snapshot(Some(iface)).await,
+            Some(iface) => self.wifi_provider.poll_snapshot(Some(iface)).await,
+            None if self.wifi_provider.is_push_based() => self.wifi_provider.poll_snapshot(None).await,
             None => None,
         };
 
@@ -208,7 +239,7 @@ impl TestSessionManager {
         }
 
         let cancel = CancellationToken::new();
-        let (tx, _) = broadcast::channel(512);
+        let (tx, _) = broadcast::channel(128);
 
         {
             let mut active = self.active.write().await;
@@ -218,7 +249,7 @@ impl TestSessionManager {
                     run: run.clone(),
                     cancel: cancel.clone(),
                     tx: tx.clone(),
-                    samples: Vec::new(),
+                    samples: VecDeque::with_capacity(256),
                     evicted_to_disk: false,
                 },
             );
@@ -234,6 +265,7 @@ impl TestSessionManager {
         );
 
         let prober = Arc::clone(&self.prober);
+        let wifi_provider = Arc::clone(&self.wifi_provider);
         let active_map = Arc::clone(&self.active);
         let persist_tx = self.persist_tx.clone();
         let run_id = id.clone();
@@ -270,9 +302,11 @@ impl TestSessionManager {
                         seq += 1;
                         let seq16 = (seq & 0xFFFF) as u16;
 
-                        // Refresh Wi-Fi radio telemetry roughly once per second alongside probes
-                        let should_poll_wifi = wifi_iface.is_some()
-                            && (seq == 1 || last_wifi_poll.elapsed() >= Duration::from_millis(900));
+                        // Refresh Wi-Fi radio telemetry roughly every 2 seconds alongside probes
+                        let can_poll_wifi =
+                            wifi_iface.is_some() || wifi_provider.is_push_based();
+                        let should_poll_wifi = can_poll_wifi
+                            && (seq == 1 || last_wifi_poll.elapsed() >= Duration::from_millis(1900));
 
                         let probe_future = async {
                             let primary_fut = prober.probe(
@@ -301,7 +335,7 @@ impl TestSessionManager {
                             };
                             let wifi_fut = async {
                                 if should_poll_wifi {
-                                    poll_wifi_snapshot(wifi_iface.as_deref()).await
+                                    wifi_provider.poll_snapshot(wifi_iface.as_deref()).await
                                 } else {
                                     None
                                 }
@@ -358,10 +392,10 @@ impl TestSessionManager {
                                     session.run.wifi_ssid = wifi_ref.and_then(|w| w.ssid.clone());
                                 }
                                 if session.samples.len() >= MAX_LIVE_MEMORY_SAMPLES {
-                                    session.samples.remove(0);
+                                    session.samples.pop_front();
                                     session.evicted_to_disk = true;
                                 }
-                                session.samples.push(sample.clone());
+                                session.samples.push_back(sample.clone());
                                 Some(session.run.clone())
                             } else {
                                 None
@@ -517,11 +551,18 @@ impl TestSessionManager {
             let active = self.active.read().await;
             if let Some(session) = active.get(id) {
                 if !session.evicted_to_disk {
+                    let (front, back) = session.samples.as_slices();
                     return Ok(match max_points {
                         Some(limit) if limit > 0 && session.samples.len() > limit => {
-                            downsample_preserving_anomalies(&session.samples, limit)
+                            if back.is_empty() {
+                                downsample_preserving_anomalies(front, limit)
+                            } else {
+                                let all: Vec<PingSample> =
+                                    session.samples.iter().cloned().collect();
+                                downsample_preserving_anomalies(&all, limit)
+                            }
                         }
-                        _ => session.samples.clone(),
+                        _ => session.samples.iter().cloned().collect(),
                     });
                 }
             }
@@ -536,16 +577,26 @@ impl TestSessionManager {
 
     /// Run anomaly, Mesh-vs-WAN spike attribution, Wi-Fi roaming, and periodicity analysis on a run.
     pub async fn analyze_run(&self, id: &str) -> Result<RunAnalysis, CoreError> {
+        let aliases = self.cached_alias_map().await?;
+
+        // Fast zero-clone path when analyzing an active in-memory run
+        {
+            let active = self.active.read().await;
+            if let Some(session) = active.get(id) {
+                if !session.evicted_to_disk {
+                    let (front, back) = session.samples.as_slices();
+                    if back.is_empty() {
+                        return Ok(analyze_samples(front, &aliases));
+                    }
+                }
+            }
+        }
+
         self.get_run(id)
             .await?
             .ok_or_else(|| CoreError::NotFound(id.to_string()))?;
 
         let samples = self.get_samples(id, None).await?;
-        let store = Arc::clone(&self.store);
-        let aliases = tokio::task::spawn_blocking(move || store.alias_map())
-            .await
-            .map_err(|e| CoreError::Storage(e.to_string()))??;
-
         Ok(analyze_samples(&samples, &aliases))
     }
 
@@ -638,9 +689,13 @@ impl TestSessionManager {
         tokio::time::sleep(Duration::from_millis(40)).await;
 
         let store = Arc::clone(&self.store);
-        tokio::task::spawn_blocking(move || store.clear_all_runs(clear_aliases))
+        let deleted = tokio::task::spawn_blocking(move || store.clear_all_runs(clear_aliases))
             .await
-            .map_err(|e| CoreError::Storage(e.to_string()))?
+            .map_err(|e| CoreError::Storage(e.to_string()))??;
+        if clear_aliases {
+            *self.alias_cache.write().await = None;
+        }
+        Ok(deleted)
     }
 
     pub async fn export_csv(&self, id: &str) -> Result<String, CoreError> {

@@ -4,14 +4,14 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-sans: "Inter Variable", "Inter", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
 :root {
   color-scheme: light;
   --ps-page: #f1f5f9;
-  --ps-header: rgba(255, 255, 255, 0.92);
+  --ps-header: rgba(255, 255, 255, 0.97);
   --ps-card: #ffffff;
   --ps-inset: #f8fafc;
   --ps-elevated: #f1f5f9;
@@ -26,7 +26,7 @@
 .dark {
   color-scheme: dark;
   --ps-page: #070d19;
-  --ps-header: rgba(10, 17, 32, 0.9);
+  --ps-header: rgba(10, 17, 32, 0.97);
   --ps-card: #0e1729;
   --ps-inset: #070d19;
   --ps-elevated: #0f172a;

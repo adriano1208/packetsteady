@@ -359,7 +359,7 @@
       <div class="pt-1 space-y-1">
         <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-slate-600 dark:text-slate-300 tabular-nums">
           <span class="flex items-center gap-1.5">
-            <span class="w-1.5 h-1.5 rounded-full bg-cyan-500 dark:bg-cyan-400 animate-pulse"></span>
+            <span class="w-1.5 h-1.5 rounded-full bg-cyan-500 dark:bg-cyan-400"></span>
             <span class="uppercase px-1 py-0.5 rounded bg-slate-200 dark:bg-slate-800 text-[10px] text-sky-700 dark:text-sky-300">
               {session.selectedRun.config.protocol}
             </span>
@@ -387,7 +387,7 @@
               style="width: {session.progressPct}%"
             ></div>
           {:else}
-            <div class="h-full w-1/3 bg-linear-to-r from-transparent via-cyan-500 to-transparent animate-pulse"></div>
+            <div class="h-full w-full bg-linear-to-r from-cyan-500/20 via-cyan-500/70 to-cyan-500/20"></div>
           {/if}
         </div>
       </div>

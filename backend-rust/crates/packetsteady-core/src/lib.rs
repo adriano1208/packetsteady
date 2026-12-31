@@ -34,4 +34,7 @@ pub use scoring::{
 };
 pub use stats::StatisticsEngine;
 pub use storage::{SqliteTestStore, TestStore};
-pub use wifi::{detect_wifi_interface, poll_wifi_snapshot, BssidAlias, WifiSnapshot};
+pub use wifi::{
+    detect_wifi_interface, poll_wifi_snapshot, BssidAlias, ExternalWifiProvider, LinuxWifiProvider,
+    WifiProvider, WifiSnapshot,
+};

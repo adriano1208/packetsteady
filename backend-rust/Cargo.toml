@@ -2,6 +2,7 @@
 members = [
     "crates/packetsteady-core",
     "crates/packetsteady-api",
+    "crates/packetsteady-ffi",
 ]
 resolver = "2"
 

@@ -157,7 +157,7 @@
                   <td class="py-2.5 px-4">
                     <div class="flex items-center gap-2">
                       <span
-                        class="w-2 h-2 rounded-full shrink-0 {gradeMeta(run.summary.grade).dotClass} {run.status === 'running' ? 'animate-pulse' : ''}"
+                        class="w-2 h-2 rounded-full shrink-0 {gradeMeta(run.summary.grade).dotClass}"
                       ></span>
                       <div>
                         <div class="font-semibold text-slate-900 dark:text-white flex items-center gap-1.5">

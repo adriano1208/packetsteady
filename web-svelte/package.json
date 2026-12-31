@@ -13,6 +13,8 @@
     "desktop:build": "cd ../desktop-tauri && ../web-svelte/node_modules/.bin/tauri build"
   },
   "dependencies": {
+    "@fontsource-variable/inter": "^6.0.2",
+    "@fontsource-variable/jetbrains-mono": "^6.0.2",
     "@tauri-apps/api": "^2",
     "echarts": "^5.6.0",
     "lucide-svelte": "^0.475.0"

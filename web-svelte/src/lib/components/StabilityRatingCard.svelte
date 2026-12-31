@@ -143,7 +143,7 @@
         class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-cyan-500/15 border border-cyan-500/30 text-[10px] font-mono text-cyan-700 dark:text-cyan-300"
         title="Blends 75% full-run stability with 25% recent 60-ping momentum"
       >
-        <span class="w-1.5 h-1.5 rounded-full bg-cyan-500 dark:bg-cyan-400 animate-pulse"></span>
+        <span class="w-1.5 h-1.5 rounded-full bg-cyan-500 dark:bg-cyan-400"></span>
         LIVE · {rating?.sampleCount ?? 0} pings
       </span>
     {:else}
