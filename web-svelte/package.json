@@ -9,8 +9,8 @@
     "build": "vite build",
     "preview": "vite preview",
     "check": "svelte-check --tsconfig ./tsconfig.json",
-    "desktop:dev": "cd ../desktop && ../frontend/node_modules/.bin/tauri dev",
-    "desktop:build": "cd ../desktop && ../frontend/node_modules/.bin/tauri build"
+    "desktop:dev": "cd ../desktop-tauri && ../web-svelte/node_modules/.bin/tauri dev",
+    "desktop:build": "cd ../desktop-tauri && ../web-svelte/node_modules/.bin/tauri build"
   },
   "dependencies": {
     "@tauri-apps/api": "^2",

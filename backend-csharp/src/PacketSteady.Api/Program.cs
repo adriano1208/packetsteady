@@ -132,7 +132,7 @@ static string? ResolveStaticDir()
     if (Environment.GetEnvironmentVariable("PACKETSTEADY_STATIC_DIR") is { Length: > 0 } envDir)
         return File.Exists(Path.Combine(envDir, "index.html")) ? Path.GetFullPath(envDir) : null;
 
-    var dist = Path.Combine(FindRepoRoot(), "frontend", "dist");
+    var dist = Path.Combine(FindRepoRoot(), "web-svelte", "dist");
     return File.Exists(Path.Combine(dist, "index.html")) ? dist : null;
 }
 
@@ -141,7 +141,7 @@ static string FindRepoRoot()
     var dir = new DirectoryInfo(Directory.GetCurrentDirectory());
     for (var i = 0; i < 5 && dir is not null; i++)
     {
-        if (Directory.Exists(Path.Combine(dir.FullName, "frontend")))
+        if (Directory.Exists(Path.Combine(dir.FullName, "web-svelte")))
             return dir.FullName;
         dir = dir.Parent;
     }

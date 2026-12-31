@@ -11,8 +11,8 @@ Deep network stability, 3-hop mesh backhaul isolation, Wi-Fi roaming telemetry, 
   - `src/PacketSteady.Core` — Pure ASP.NET-free class library (`SOCK_DGRAM` native Linux ICMP + TCP/DNS probing, 3-hop isolation, Wi-Fi telemetry, stats/scoring, anomaly/periodicity, bufferbloat, shared WAL SQLite store)
   - `src/PacketSteady.Api` — Minimal API host (`TypedResults.ServerSentEvents`, OpenAPI + Scalar at `/docs`, static Svelte SPA hosting)
   - `tests/PacketSteady.Core.Tests` — xUnit test suite mirroring the Rust core tests
-- `desktop/` — Native **Tauri v2** desktop host (`packetsteady-desktop`) embedding `packetsteady-core` directly in-process via typed IPC `invoke()` + `Channel<T>` streaming and native OS Save dialogs (zero open ports)
-- `frontend/` — Vite + Svelte 5 (Runes) + Tailwind CSS v4 + Apache ECharts dashboard (`System / Light / Dark` theme) — auto-switches between HTTP/SSE web mode (Rust or C#) and Tauri v2 IPC desktop mode with zero UI changes
+- `desktop-tauri/` — Native **Tauri v2** desktop host (`packetsteady-desktop`) embedding `packetsteady-core` directly in-process via typed IPC `invoke()` + `Channel<T>` streaming and native OS Save dialogs (zero open ports)
+- `web-svelte/` — Vite + Svelte 5 (Runes) + Tailwind CSS v4 + Apache ECharts dashboard (`System / Light / Dark` theme) — auto-switches between HTTP/SSE web mode (Rust or C#) and Tauri v2 IPC desktop mode with zero UI changes
 - `data/` — Shared local SQLite database (`packetsteady.db`) read/written interchangeably by both backends
 
 ## Quick Start
@@ -21,11 +21,11 @@ Deep network stability, 3-hop mesh backhaul isolation, Wi-Fi roaming telemetry, 
 
 ```bash
 # Development mode (hot-reloading Svelte 5 + native Tauri window, sharing ../data/packetsteady.db)
-cd /home/adriano/Code/packetsteady/frontend
+cd /home/adriano/Code/packetsteady/web-svelte
 corepack pnpm desktop:dev
 
-# Production bundle (.deb & .AppImage under desktop/target/release/bundle/)
-cd /home/adriano/Code/packetsteady/frontend
+# Production bundle (.deb & .AppImage under desktop-tauri/target/release/bundle/)
+cd /home/adriano/Code/packetsteady/web-svelte
 corepack pnpm desktop:build
 ```
 
@@ -33,7 +33,7 @@ corepack pnpm desktop:build
 
 ```bash
 # 1. Build the Svelte 5 static bundle (one-time or after UI edits)
-cd /home/adriano/Code/packetsteady/frontend
+cd /home/adriano/Code/packetsteady/web-svelte
 corepack pnpm build
 ```
 
@@ -66,7 +66,7 @@ cd /home/adriano/Code/packetsteady/backend-csharp && dotnet run --project src/Pa
 
 Terminal 2 (Vite Svelte 5 dev server on `:5173`, proxying `/api` to `:3001`):
 ```bash
-cd /home/adriano/Code/packetsteady/frontend
+cd /home/adriano/Code/packetsteady/web-svelte
 corepack pnpm dev
 ```
 
@@ -74,7 +74,7 @@ corepack pnpm dev
 
 - `PACKETSTEADY_PORT` — Server port (default: `3001`)
 - `PACKETSTEADY_DB` — SQLite database file path (auto-resolves to `../data/packetsteady.db`)
-- `PACKETSTEADY_STATIC_DIR` — Path to built Svelte bundle (auto-resolves to `../frontend/dist`)
+- `PACKETSTEADY_STATIC_DIR` — Path to built Svelte bundle (auto-resolves to `../web-svelte/dist`)
 
 ## Running Tests
 
@@ -86,5 +86,5 @@ cd /home/adriano/Code/packetsteady/backend-rust && cargo test --workspace
 cd /home/adriano/Code/packetsteady/backend-csharp && dotnet test PacketSteady.slnx
 
 # Frontend Svelte 5 / TypeScript diagnostics
-cd /home/adriano/Code/packetsteady/frontend && corepack pnpm check
+cd /home/adriano/Code/packetsteady/web-svelte && corepack pnpm check
 ```

@@ -4,10 +4,10 @@
   "version": "0.1.0",
   "identifier": "com.packetsteady.desktop",
   "build": {
-    "beforeDevCommand": "cd frontend && corepack pnpm dev",
+    "beforeDevCommand": "cd web-svelte && corepack pnpm dev",
     "devUrl": "http://127.0.0.1:5173",
-    "beforeBuildCommand": "cd frontend && corepack pnpm build",
-    "frontendDist": "../frontend/dist"
+    "beforeBuildCommand": "cd web-svelte && corepack pnpm build",
+    "frontendDist": "../web-svelte/dist"
   },
   "app": {
     "windows": [

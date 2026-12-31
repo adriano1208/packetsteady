@@ -5,7 +5,7 @@
   "css.lint.unknownAtRules": "ignore",
   "rust-analyzer.linkedProjects": [
     "backend-rust/Cargo.toml",
-    "desktop/Cargo.toml"
+    "desktop-tauri/Cargo.toml"
   ],
   "dotnet.defaultSolution": "backend-csharp/PacketSteady.slnx"
 }

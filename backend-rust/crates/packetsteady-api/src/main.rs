@@ -35,7 +35,7 @@ async fn main() {
     let db_path = std::env::var("PACKETSTEADY_DB")
         .map(PathBuf::from)
         .unwrap_or_else(|_| {
-            if PathBuf::from("../frontend").exists() {
+            if PathBuf::from("../web-svelte").exists() {
                 PathBuf::from("../data/packetsteady.db")
             } else {
                 PathBuf::from("data/packetsteady.db")
@@ -73,11 +73,11 @@ async fn main() {
     let static_dir = std::env::var("PACKETSTEADY_STATIC_DIR")
         .map(PathBuf::from)
         .unwrap_or_else(|_| {
-            let parent_dist = PathBuf::from("../frontend/dist");
+            let parent_dist = PathBuf::from("../web-svelte/dist");
             if parent_dist.join("index.html").exists() {
                 parent_dist
             } else {
-                PathBuf::from("frontend/dist")
+                PathBuf::from("web-svelte/dist")
             }
         });
 

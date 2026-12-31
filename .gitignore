@@ -1,6 +1,6 @@
 # --- Rust / Tauri ---
 **/target/
-desktop/gen/
+desktop-tauri/gen/
 **/*.rs.bk
 *.pdb
 
