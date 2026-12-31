@@ -1,0 +1,20 @@
+[package]
+name = "packetsteady-egui"
+version = "0.1.0"
+edition = "2021"
+description = "PacketSteady — Pure-Rust native egui desktop prototype"
+
+[dependencies]
+packetsteady-core = { path = "../backend-rust/crates/packetsteady-core" }
+eframe = { version = "0.31", default-features = true }
+egui = "0.31"
+egui_plot = "0.31"
+chrono = "0.4"
+tokio = { version = "1", features = ["full"] }
+tokio-util = "0.7"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+[profile.release]
+lto = "thin"
+strip = true
