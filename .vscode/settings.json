@@ -4,7 +4,8 @@
   },
   "css.lint.unknownAtRules": "ignore",
   "rust-analyzer.linkedProjects": [
-    "backend-rust/Cargo.toml"
+    "backend-rust/Cargo.toml",
+    "desktop/Cargo.toml"
   ],
   "dotnet.defaultSolution": "backend-csharp/PacketSteady.slnx"
 }

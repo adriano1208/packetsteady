@@ -78,15 +78,17 @@
             </div>
 
             <div class="flex items-center gap-0.5 opacity-70 group-hover:opacity-100 transition">
-              <a
-                href={client.exportUrl(run.id, 'csv')}
-                download
-                onclick={(e) => e.stopPropagation()}
+              <button
+                type="button"
+                onclick={(e) => {
+                  e.stopPropagation();
+                  void session.exportRun('csv', run.id);
+                }}
                 title="Export CSV"
-                class="p-1 rounded-md text-slate-500 dark:text-slate-400 hover:text-cyan-600 dark:hover:text-cyan-300 hover:bg-slate-200/70 dark:hover:bg-slate-800"
+                class="p-1 rounded-md text-slate-500 dark:text-slate-400 hover:text-cyan-600 dark:hover:text-cyan-300 hover:bg-slate-200/70 dark:hover:bg-slate-800 cursor-pointer"
               >
                 <Download class="w-3.5 h-3.5" />
-              </a>
+              </button>
               <button
                 type="button"
                 onclick={(e) => handleDelete(e, run.id)}

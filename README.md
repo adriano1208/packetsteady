@@ -11,10 +11,23 @@ Deep network stability, 3-hop mesh backhaul isolation, Wi-Fi roaming telemetry, 
   - `src/PacketSteady.Core` — Pure ASP.NET-free class library (`SOCK_DGRAM` native Linux ICMP + TCP/DNS probing, 3-hop isolation, Wi-Fi telemetry, stats/scoring, anomaly/periodicity, bufferbloat, shared WAL SQLite store)
   - `src/PacketSteady.Api` — Minimal API host (`TypedResults.ServerSentEvents`, OpenAPI + Scalar at `/docs`, static Svelte SPA hosting)
   - `tests/PacketSteady.Core.Tests` — xUnit test suite mirroring the Rust core tests
-- `frontend/` — Vite + Svelte 5 (Runes) + Tailwind CSS v4 + Apache ECharts dashboard (`System / Light / Dark` theme) — **zero changes needed** when switching between Rust and C# backends
+- `desktop/` — Native **Tauri v2** desktop host (`packetsteady-desktop`) embedding `packetsteady-core` directly in-process via typed IPC `invoke()` + `Channel<T>` streaming and native OS Save dialogs (zero open ports)
+- `frontend/` — Vite + Svelte 5 (Runes) + Tailwind CSS v4 + Apache ECharts dashboard (`System / Light / Dark` theme) — auto-switches between HTTP/SSE web mode (Rust or C#) and Tauri v2 IPC desktop mode with zero UI changes
 - `data/` — Shared local SQLite database (`packetsteady.db`) read/written interchangeably by both backends
 
 ## Quick Start
+
+### Native Desktop App (Tauri v2 — Linux `.deb` / `.AppImage`)
+
+```bash
+# Development mode (hot-reloading Svelte 5 + native Tauri window, sharing ../data/packetsteady.db)
+cd /home/adriano/Code/packetsteady/frontend
+corepack pnpm desktop:dev
+
+# Production bundle (.deb & .AppImage under desktop/target/release/bundle/)
+cd /home/adriano/Code/packetsteady/frontend
+corepack pnpm desktop:build
+```
 
 ### Production Single-Port Mode (API + built Svelte UI on `:3001`)
 

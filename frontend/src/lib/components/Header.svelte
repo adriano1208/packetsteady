@@ -12,9 +12,6 @@
   import { session } from '../state/session.svelte';
   import { theme, type ThemeMode } from '../state/theme.svelte';
 
-  const csvUrl = $derived(session.exportUrl('csv'));
-  const jsonUrl = $derived(session.exportUrl('json'));
-
   const themeOptions: { mode: ThemeMode; label: string }[] = [
     { mode: 'system', label: 'System' },
     { mode: 'light', label: 'Light' },
@@ -83,26 +80,22 @@
 
       {#if session.selectedRun && session.samples.length > 0}
         <div class="hidden xl:flex items-center gap-1.5">
-          {#if csvUrl}
-            <a
-              href={csvUrl}
-              download
-              class="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-lg bg-slate-100 hover:bg-slate-200/80 dark:bg-slate-800/80 dark:hover:bg-slate-700/80 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700/80 transition"
-            >
-              <Download class="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" />
-              CSV
-            </a>
-          {/if}
-          {#if jsonUrl}
-            <a
-              href={jsonUrl}
-              download
-              class="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-lg bg-slate-100 hover:bg-slate-200/80 dark:bg-slate-800/80 dark:hover:bg-slate-700/80 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700/80 transition"
-            >
-              <Download class="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
-              JSON
-            </a>
-          {/if}
+          <button
+            type="button"
+            onclick={() => session.exportRun('csv')}
+            class="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-lg bg-slate-100 hover:bg-slate-200/80 dark:bg-slate-800/80 dark:hover:bg-slate-700/80 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700/80 transition cursor-pointer"
+          >
+            <Download class="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" />
+            CSV
+          </button>
+          <button
+            type="button"
+            onclick={() => session.exportRun('json')}
+            class="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-lg bg-slate-100 hover:bg-slate-200/80 dark:bg-slate-800/80 dark:hover:bg-slate-700/80 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700/80 transition cursor-pointer"
+          >
+            <Download class="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+            JSON
+          </button>
         </div>
       {/if}
 

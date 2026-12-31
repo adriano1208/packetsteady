@@ -1,0 +1,24 @@
+[package]
+name = "packetsteady-desktop"
+version = "0.1.0"
+description = "PacketSteady — Native network & Wi-Fi mesh stability auditor"
+edition = "2021"
+
+[lib]
+name = "packetsteady_desktop_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+packetsteady-core = { path = "../backend-rust/crates/packetsteady-core" }
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["full"] }
+tokio-util = "0.7"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+uuid = { version = "1", features = ["v4"] }

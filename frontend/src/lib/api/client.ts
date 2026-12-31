@@ -1,3 +1,4 @@
+import { Channel, invoke } from '@tauri-apps/api/core';
 import type {
   BssidAlias,
   BufferbloatCallbacks,
@@ -18,8 +19,8 @@ import type {
 /**
  * Isolated backend transport boundary.
  *
- * Today: talks to `packetsteady-api` over HTTP REST + Server-Sent Events (SSE).
- * Tomorrow (Tauri desktop): swap only this module to call Tauri `invoke()` + `listen()`.
+ * - Web mode: talks to `backend-rust` or `backend-csharp` over HTTP REST + Server-Sent Events (SSE).
+ * - Desktop mode (Tauri v2): talks directly to in-process `packetsteady-core` via IPC `invoke()` + `Channel`.
  */
 export interface PacketSteadyTransport {
   health(): Promise<HealthResponse>;
@@ -38,7 +39,11 @@ export interface PacketSteadyTransport {
   compareRuns(idA: string, idB: string): Promise<CompareRunsResponse>;
   subscribe(id: string, callbacks: StreamCallbacks, afterSeq?: number): () => void;
   streamBufferbloat(target: string, callbacks: BufferbloatCallbacks): () => void;
-  exportUrl(id: string, format: 'csv' | 'json'): string;
+  exportRun(id: string, format: 'csv' | 'json'): Promise<boolean>;
+}
+
+export function isTauriRuntime(): boolean {
+  return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 }
 
 async function handleJson<T>(res: Response): Promise<T> {
@@ -230,10 +235,128 @@ export function createWebTransport(baseUrl = ''): PacketSteadyTransport {
       return () => source.close();
     },
 
-    exportUrl(id: string, format: 'csv' | 'json') {
-      return api(`/api/tests/${encodeURIComponent(id)}/export?format=${format}`);
+    async exportRun(id: string, format: 'csv' | 'json') {
+      const a = document.createElement('a');
+      a.href = api(`/api/tests/${encodeURIComponent(id)}/export?format=${format}`);
+      a.download = '';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      return true;
     },
   };
 }
 
-export const client = createWebTransport();
+type TauriTestEvent = SampleEventPayload | FinishedEventPayload;
+type TauriBufferbloatEvent =
+  | { type: 'point'; point: BufferbloatPoint }
+  | { type: 'completed'; result: BufferbloatResult }
+  | { type: 'error'; message: string };
+
+export function createTauriTransport(): PacketSteadyTransport {
+  return {
+    health: () => invoke<HealthResponse>('health'),
+    wifi: () => invoke<WifiSnapshot | null>('get_wifi'),
+    listAliases: () => invoke<BssidAlias[]>('list_aliases'),
+    upsertAlias: (bssid, alias) => invoke<BssidAlias>('upsert_alias', { bssid, alias }),
+    deleteAlias: (bssid) => invoke<void>('delete_alias', { bssid }),
+    listRuns: (limit = 50) => invoke<TestRun[]>('list_runs', { limit }),
+    getRun: (id) => invoke<TestRun>('get_run', { id }),
+    startTest: (config) => invoke<TestRun>('start_test', { config }),
+    stopTest: (id) => invoke<TestRun>('stop_test', { id }),
+    deleteRun: (id) => invoke<void>('delete_run', { id }),
+    clearAllRuns: (clearAliases = false) =>
+      invoke<{ deletedRuns: number }>('clear_all_runs', { clearAliases }),
+    getSamples: (id, maxPoints) =>
+      invoke<PingSample[]>('get_samples', { id, maxPoints: maxPoints ?? null }),
+    getAnalysis: (id) => invoke<RunAnalysis>('get_analysis', { id }),
+    compareRuns: (idA, idB) => invoke<CompareRunsResponse>('compare_runs', { idA, idB }),
+
+    subscribe(id: string, callbacks: StreamCallbacks, afterSeq = 0) {
+      let active = true;
+      let subscriptionId: string | null = null;
+      const onEvent = new Channel<TauriTestEvent>();
+
+      onEvent.onmessage = (evt) => {
+        if (!active) return;
+        if (evt.type === 'sample') {
+          callbacks.onSample(evt);
+        } else if (evt.type === 'finished') {
+          active = false;
+          callbacks.onFinished(evt);
+        }
+      };
+
+      invoke<string>('subscribe_test', { id, afterSeq, onEvent })
+        .then((subId) => {
+          if (!active) {
+            void invoke('unsubscribe_stream', { subscriptionId: subId }).catch(() => {});
+          } else {
+            subscriptionId = subId;
+          }
+        })
+        .catch((err) => {
+          if (active) {
+            callbacks.onError?.(new CustomEvent('tauri-error', { detail: err }));
+          }
+        });
+
+      return () => {
+        active = false;
+        if (subscriptionId) {
+          const toCancel = subscriptionId;
+          subscriptionId = null;
+          void invoke('unsubscribe_stream', { subscriptionId: toCancel }).catch(() => {});
+        }
+      };
+    },
+
+    streamBufferbloat(target: string, callbacks: BufferbloatCallbacks) {
+      let active = true;
+      let subscriptionId: string | null = null;
+      const onEvent = new Channel<TauriBufferbloatEvent>();
+
+      onEvent.onmessage = (evt) => {
+        if (!active) return;
+        if (evt.type === 'point') {
+          callbacks.onPoint(evt.point);
+        } else if (evt.type === 'completed') {
+          active = false;
+          callbacks.onCompleted(evt.result);
+        } else if (evt.type === 'error') {
+          active = false;
+          callbacks.onError(evt.message);
+        }
+      };
+
+      invoke<string>('stream_bufferbloat', { target, onEvent })
+        .then((subId) => {
+          if (!active) {
+            void invoke('unsubscribe_stream', { subscriptionId: subId }).catch(() => {});
+          } else {
+            subscriptionId = subId;
+          }
+        })
+        .catch((err) => {
+          if (active) {
+            callbacks.onError(err instanceof Error ? err.message : String(err));
+          }
+        });
+
+      return () => {
+        active = false;
+        if (subscriptionId) {
+          const toCancel = subscriptionId;
+          subscriptionId = null;
+          void invoke('unsubscribe_stream', { subscriptionId: toCancel }).catch(() => {});
+        }
+      };
+    },
+
+    exportRun: (id, format) => invoke<boolean>('export_run', { id, format }),
+  };
+}
+
+export const client: PacketSteadyTransport = isTauriRuntime()
+  ? createTauriTransport()
+  : createWebTransport();

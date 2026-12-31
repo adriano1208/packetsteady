@@ -222,14 +222,14 @@
                         <ExternalLink class="w-3 h-3" />
                         Inspect
                       </button>
-                      <a
-                        href={client.exportUrl(run.id, 'csv')}
-                        download
+                      <button
+                        type="button"
+                        onclick={() => void session.exportRun('csv', run.id)}
                         title="Download CSV"
-                        class="p-1.5 rounded-md text-slate-500 hover:text-cyan-700 dark:text-slate-400 dark:hover:text-cyan-300 hover:bg-slate-200/70 dark:hover:bg-slate-800"
+                        class="p-1.5 rounded-md text-slate-500 hover:text-cyan-700 dark:text-slate-400 dark:hover:text-cyan-300 hover:bg-slate-200/70 dark:hover:bg-slate-800 cursor-pointer"
                       >
                         <Download class="w-3.5 h-3.5" />
-                      </a>
+                      </button>
                       <button
                         type="button"
                         onclick={() => removeRun(run.id)}

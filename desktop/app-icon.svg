@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0f172a"/>
+      <stop offset="55%" stop-color="#0b1324"/>
+      <stop offset="100%" stop-color="#082f49"/>
+    </linearGradient>
+    <linearGradient id="ring" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0ea5e9" stop-opacity="0.75"/>
+      <stop offset="100%" stop-color="#f59e0b" stop-opacity="0.65"/>
+    </linearGradient>
+  </defs>
+  <rect x="20" y="20" width="472" height="472" rx="112" fill="url(#bg)" stroke="url(#ring)" stroke-width="14"/>
+  <!-- Packet nodes -->
+  <rect x="72" y="106" width="58" height="58" rx="14" fill="#0ea5e9"/>
+  <rect x="72" y="204" width="58" height="58" rx="14" fill="#f59e0b"/>
+  <rect x="72" y="302" width="58" height="58" rx="14" fill="#0ea5e9"/>
+  <!-- Signal traces -->
+  <path d="M130 135 h82 c28 0 42 28 70 28 h64 M130 233 h216 M130 331 h68 c28 0 42 -42 70 -42 h78"
+        fill="none" stroke="#38bdf8" stroke-width="22" stroke-linecap="round" opacity="0.9"/>
+  <!-- Stability bars -->
+  <rect x="292" y="352" width="38" height="72" rx="12" fill="#0ea5e9"/>
+  <rect x="348" y="294" width="38" height="130" rx="12" fill="#f59e0b"/>
+  <rect x="404" y="236" width="38" height="188" rx="12" fill="#06b6d4"/>
+</svg>

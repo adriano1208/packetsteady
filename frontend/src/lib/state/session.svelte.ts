@@ -266,9 +266,15 @@ export class PacketSteadySession {
     }
   }
 
-  exportUrl(format: 'csv' | 'json'): string | null {
-    if (!this.selectedRun) return null;
-    return client.exportUrl(this.selectedRun.id, format);
+  async exportRun(format: 'csv' | 'json', runId?: string) {
+    const id = runId ?? this.selectedRun?.id;
+    if (!id) return;
+    this.error = null;
+    try {
+      await client.exportRun(id, format);
+    } catch (err) {
+      this.error = err instanceof Error ? err.message : `Failed to export ${format.toUpperCase()}`;
+    }
   }
 
   destroy() {
