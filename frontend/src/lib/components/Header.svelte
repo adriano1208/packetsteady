@@ -131,12 +131,9 @@
           class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 text-xs text-slate-700 dark:text-slate-300"
           title="Rust packetsteady-core engine active"
         >
-          <span class="relative flex h-2 w-2">
-            <span
-              class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-60"
-            ></span>
-            <span class="relative inline-flex rounded-full h-2 w-2 bg-emerald-500 dark:bg-emerald-400"></span>
-          </span>
+          <span
+            class="inline-flex h-2 w-2 rounded-full bg-emerald-500 dark:bg-emerald-400 ring-2 ring-emerald-500/25 dark:ring-emerald-400/25"
+          ></span>
           <Radio class="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" />
           <span class="font-mono text-[11px] hidden md:inline">
             {session.health.probeMode === 'native-icmp' ? 'Native ICMP' : 'System Ping'}

@@ -10,6 +10,25 @@ import type {
 } from '../types';
 
 const MAX_LIVE_SAMPLES = 5000;
+const IDLE_WIFI_POLL_MS = 5000;
+
+function wifiSnapshotsEqual(a: WifiSnapshot | null, b: WifiSnapshot | null): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return (
+    a.interface === b.interface &&
+    a.connected === b.connected &&
+    a.bssid === b.bssid &&
+    a.ssid === b.ssid &&
+    a.freqMhz === b.freqMhz &&
+    a.band === b.band &&
+    a.channel === b.channel &&
+    a.signalDbm === b.signalDbm &&
+    a.rxBitrateMbps === b.rxBitrateMbps &&
+    a.txBitrateMbps === b.txBitrateMbps &&
+    a.nodeAlias === b.nodeAlias
+  );
+}
 
 export class PacketSteadySession {
   health = $state<HealthResponse | null>(null);
@@ -45,6 +64,7 @@ export class PacketSteadySession {
 
   private unsubscribeStream: (() => void) | null = null;
   private wifiPollTimer: ReturnType<typeof setInterval> | null = null;
+  private visibilityHandler: (() => void) | null = null;
   private samplesSinceAnalysis = 0;
 
   isRunning = $derived(this.selectedRun?.status === 'running');
@@ -96,16 +116,33 @@ export class PacketSteadySession {
     }
   }
 
+  private async pollWifiOnce() {
+    if (!this.backendOnline) return;
+    if (typeof document !== 'undefined' && document.hidden) return;
+    try {
+      const next = await client.wifi();
+      if (!wifiSnapshotsEqual(this.wifi, next)) {
+        this.wifi = next;
+      }
+    } catch {
+      // ignore transient Wi-Fi poll errors
+    }
+  }
+
   private startWifiPolling() {
     if (this.wifiPollTimer) clearInterval(this.wifiPollTimer);
-    this.wifiPollTimer = setInterval(async () => {
-      if (!this.backendOnline) return;
-      try {
-        this.wifi = await client.wifi();
-      } catch {
-        // ignore transient Wi-Fi poll errors
-      }
-    }, 2500);
+    this.wifiPollTimer = setInterval(() => {
+      void this.pollWifiOnce();
+    }, IDLE_WIFI_POLL_MS);
+
+    if (typeof document !== 'undefined' && !this.visibilityHandler) {
+      this.visibilityHandler = () => {
+        if (!document.hidden) {
+          void this.pollWifiOnce();
+        }
+      };
+      document.addEventListener('visibilitychange', this.visibilityHandler);
+    }
   }
 
   async saveAlias(bssid: string, alias: string) {
@@ -282,6 +319,10 @@ export class PacketSteadySession {
     if (this.wifiPollTimer) {
       clearInterval(this.wifiPollTimer);
       this.wifiPollTimer = null;
+    }
+    if (typeof document !== 'undefined' && this.visibilityHandler) {
+      document.removeEventListener('visibilitychange', this.visibilityHandler);
+      this.visibilityHandler = null;
     }
   }
 
